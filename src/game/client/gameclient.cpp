@@ -160,6 +160,8 @@ void CGameClient::OnConsoleInit()
 					      &m_Hud,
 					      &m_Spectator,
 					      &m_Emoticon,
+					      &m_SpectateYou, // DOClient
+					      &m_EdgeHelper, // DOClient
 					      &m_InfoMessages,
 					      &m_Chat,
 					      &m_Broadcast,

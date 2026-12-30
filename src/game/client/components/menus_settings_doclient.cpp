@@ -105,6 +105,8 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 
 	const int DummyRows = 6;
 	const int SwapRows = 3;
+	const int SpectatorRows = 3;
+	const int EdgeRows = 5;
 	const int ChatRows = 2;
 	const int AnimRows = 4;
 	const int PerfRows = 2;	const int VisualRows = 1;
@@ -121,10 +123,12 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 	// card height: top padding + heading + rows + bottom padding
 	auto CardHeight = [](int Rows) { return 42.0f + Rows * 20.0f; };
 
-	CUIRect DummyCard, SwapCard, ChatCard, AnimCard, PerfCard, LaserCard, VisualCard, GradientCard, InputCard, ClientCard, TranslateCard;
+	CUIRect DummyCard, SwapCard, ChatCard, AnimCard, PerfCard, LaserCard, VisualCard, GradientCard, InputCard, ClientCard, TranslateCard, SpectatorCard, EdgeCard;
 	LeftColumn.HSplitTop(CardHeight(DummyRows), &DummyCard, &LeftColumn);
 	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
 	LeftColumn.HSplitTop(CardHeight(SwapRows), &SwapCard, &LeftColumn);
+	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
+	LeftColumn.HSplitTop(CardHeight(SpectatorRows), &SpectatorCard, &LeftColumn);
 	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
 	LeftColumn.HSplitTop(CardHeight(ChatRows), &ChatCard, &LeftColumn);
 	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
@@ -143,6 +147,8 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 	RightColumn.HSplitTop(CardHeight(PerfRows), &PerfCard, &RightColumn);
 	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
 	RightColumn.HSplitTop(CardHeight(8), &GradientCard, &RightColumn);
+	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
+	RightColumn.HSplitTop(CardHeight(EdgeRows), &EdgeCard, &RightColumn);
 
 	auto DrawCard = [&](const CUIRect &Card, const char *pTitle) {
 		Card.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f), IGraphics::CORNER_ALL, 10.0f);
@@ -190,6 +196,11 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 	Column.HSplitTop(20.0f, &Slider, &Column);
 	Ui()->DoScrollbarOption(&g_Config.m_EcSwapTimerPosY, &g_Config.m_EcSwapTimerPosY, &Slider, "Позиция по вертикали", 0, 100, &CUi::ms_LinearScrollbarScale, 0);
 
+
+	Column = DrawCard(SpectatorCard, "Наблюдатели");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcShowSpectators, "Показывать кто за мной наблюдает", &g_Config.m_EcShowSpectators, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSpectatorsShowNames, "Показывать ники наблюдателей", &g_Config.m_EcSpectatorsShowNames, &Column, 20.0f);
+	Ui()->DoLabel(&Column, "ники показываются под счётчиком HUD", 9.0f, TEXTALIGN_ML);
 	Column = DrawCard(ChatCard, "Чат");
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcChatMouseSelection, "Мышь и выделение в чате", &g_Config.m_EcChatMouseSelection, &Column, 20.0f);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcChatHistory, "История чата (колесо, PgUp/PgDn)", &g_Config.m_EcChatHistory, &Column, 20.0f);
@@ -330,6 +341,39 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcChatTranslateApostrophes, "Убрать апострофы", &g_Config.m_EcChatTranslateApostrophes, &Column, 20.0f);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcChatTranslateShowOriginal, "Показывать оригинал снизу", &g_Config.m_EcChatTranslateShowOriginal, &Column, 20.0f);
+
+
+	Column = DrawCard(EdgeCard, "Edge Info");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcEdgeInfoCords, "Показывать координаты у края", &g_Config.m_EcEdgeInfoCords, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcEdgeInfoJump, "Показывать информацию о прыжке", &g_Config.m_EcEdgeInfoJump, &Column, 20.0f);
+	{
+		static CButtonContainer s_EdgeInfoButton;
+		static CButtonContainer s_EdgeInfoClearButton;
+		static const char *s_pEdgeInfoCommand = "ec_toggle_edge_info";
+
+		int BoundKey = KEY_UNKNOWN;
+		for(int Key = KEY_FIRST; Key < KEY_LAST; Key++)
+		{
+			const char *pBind = GameClient()->m_Binds.Get(Key, KeyModifier::NONE);
+			if(pBind != nullptr && str_comp(pBind, s_pEdgeInfoCommand) == 0)
+			{
+				BoundKey = Key;
+				break;
+			}
+		}
+
+		CUIRect BindRow;
+		Column.HSplitTop(20.0f, &BindRow, &Column);
+		const CKeyBinder::CKeyReaderResult Result = GameClient()->m_KeyBinder.DoKeyReader(&s_EdgeInfoButton, &s_EdgeInfoClearButton, &BindRow, CBindSlot(BoundKey, KeyModifier::NONE), false);
+		if(!Result.m_Aborted && Result.m_Bind.m_Key != KEY_UNKNOWN && Result.m_Bind.m_Key != BoundKey)
+			GameClient()->m_Binds.Bind(Result.m_Bind.m_Key, s_pEdgeInfoCommand);
+	}
+	{
+		CUIRect SliderX;
+		Column.HSplitTop(20.0f, &SliderX, &Column);
+		Ui()->DoScrollbarOption(&g_Config.m_EcEdgeInfoPosX, &g_Config.m_EcEdgeInfoPosX, &SliderX, "Позиция по горизонтали:", 0, 100, &CUi::ms_LinearScrollbarScale, 0);
+	}
+	Ui()->DoLabel(&Column, "биндится на ec_toggle_edge_info", 9.0f, TEXTALIGN_ML);
 
 	const float UsedHeight = std::max(PageView.h - LeftColumn.h, PageView.h - RightColumn.h);
 	CUIRect ContentRect = {PageView.x, ContentTop, PageView.w, UsedHeight};

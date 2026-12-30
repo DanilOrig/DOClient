@@ -2670,6 +2670,10 @@ if(CLIENT)
     components/effects.h
     components/emoticon.cpp
     components/emoticon.h
+    components/edgehelper.cpp
+    components/edgehelper.h
+    components/spectateyou.cpp
+    components/spectateyou.h
     components/envelope_state.cpp
     components/envelope_state.h
     components/flow.cpp

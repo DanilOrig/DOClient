@@ -1296,9 +1296,46 @@ void CHud::RenderSpectatorCount()
 	const float Fontsize = 6.0f;
 	const float BoxHeight = 14.f;
 	const float BoxWidth = 13.f + TextRender()->TextWidth(Fontsize, aBuf);
+	// DOClient: names of the players watching us
+	int aSpectatorIds[MAX_CLIENTS];
+	int ServerSpectatorCount = 0;
+	int NumSpectatorIds = 0;
+	char aaSpectatorNames[6][MAX_NAME_LENGTH];
+	int NumNameLines = 0;
+	float NamesWidth = 0.0f;
+	if(g_Config.m_EcShowSpectators && g_Config.m_EcSpectatorsShowNames)
+	{
+		NumSpectatorIds = GameClient()->m_SpectateYou.GetSpectatorData(aSpectatorIds, MAX_CLIENTS, &ServerSpectatorCount);
+		if(ServerSpectatorCount > 0 && NumSpectatorIds > ServerSpectatorCount)
+			NumSpectatorIds = ServerSpectatorCount;
+		const int MaxShown = 5;
+		int Shown = 0;
+		for(int i = 0; i < NumSpectatorIds && Shown < MaxShown; i++)
+		{
+			const char *pName = GameClient()->m_aClients[aSpectatorIds[i]].m_aName;
+			if(pName[0] == '\0')
+				continue;
+			str_copy(aaSpectatorNames[NumNameLines], pName);
+			NamesWidth = std::max(NamesWidth, TextRender()->TextWidth(Fontsize, pName));
+			NumNameLines++;
+			Shown++;
+		}
+		if(ServerSpectatorCount > Shown && NumNameLines < 6)
+		{
+			char aMore[16];
+			str_format(aMore, sizeof(aMore), "+%d", ServerSpectatorCount - Shown);
+			str_copy(aaSpectatorNames[NumNameLines], aMore);
+			NamesWidth = std::max(NamesWidth, TextRender()->TextWidth(Fontsize, aMore));
+			NumNameLines++;
+		}
+	}
+	const float NameLineHeight = Fontsize + 1.0f;
+	const float NamesHeight = NumNameLines > 0 ? NumNameLines * NameLineHeight + 3.0f : 0.0f;
+	const float TotalWidth = std::max(BoxWidth, NamesWidth + 8.0f);
 
-	float StartX = m_Width - BoxWidth;
-	float StartY = 285.0f - BoxHeight - 4; // 4 units distance to the next display;
+
+	float StartX = m_Width - TotalWidth;
+	float StartY = 285.0f - BoxHeight - 4 - NamesHeight; // 4 units distance to the next display;
 	if(g_Config.m_ClShowhudPlayerPosition || g_Config.m_ClShowhudPlayerSpeed || g_Config.m_ClShowhudPlayerAngle)
 	{
 		StartY -= 4;
@@ -1316,7 +1353,7 @@ void CHud::RenderSpectatorCount()
 		StartY = StartY - DummyActionsHeight - 4; // dummy actions height and padding
 	}
 
-	Graphics()->DrawRect(StartX, StartY, BoxWidth, BoxHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), IGraphics::CORNER_L, 5.0f);
+	Graphics()->DrawRect(StartX, StartY, TotalWidth, BoxHeight + NamesHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), IGraphics::CORNER_L, 5.0f);
 
 	float y = StartY + BoxHeight / 3;
 	float x = StartX + 2;
@@ -1325,6 +1362,12 @@ void CHud::RenderSpectatorCount()
 	TextRender()->Text(x, y, Fontsize, FontIcon::EYE, -1.0f);
 	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 	TextRender()->Text(x + Fontsize + 3.f, y, Fontsize, aBuf, -1.0f);
+
+	for(int i = 0; i < NumNameLines; i++)
+	{
+		const float NameWidth = TextRender()->TextWidth(Fontsize, aaSpectatorNames[i]);
+		TextRender()->Text(StartX + TotalWidth - NameWidth - 3.0f, StartY + BoxHeight + 1.0f + i * NameLineHeight, Fontsize, aaSpectatorNames[i], -1.0f);
+	}
 }
 
 void CHud::RenderDummyActions()
@@ -1687,28 +1730,28 @@ void CHud::RenderSpectatorHud()
 void CHud::RenderSwapTimer()
 {
 	auto &vEntries = GameClient()->m_vSwapTimerEntries;
+	static int64_t s_PanelStart = 0;
+
 	if(!g_Config.m_EcSwapTimer)
 	{
 		if(!vEntries.empty())
 			vEntries.clear();
+		s_PanelStart = 0;
 		return;
 	}
 	if(vEntries.empty())
+	{
+		s_PanelStart = 0;
 		return;
+	}
+	if(s_PanelStart == 0)
+		s_PanelStart = time();
 
-	Ui()->MapScreen();
-	const CUIRect Screen = *Ui()->Screen();
-	const float LineSize = 12.0f;
-	const float FontSize = 8.0f;
-	const float Margin = 2.0f;
-	const float BoxWidth = Screen.w / 4.0f;
-	CUIRect Base;
-	Base.w = BoxWidth;
-	Base.h = LineSize * vEntries.size();
-	Base.x = g_Config.m_EcSwapTimerOnLeftSide ? 0.0f : (Screen.w - Base.w);
-	Base.y = (Screen.h - Base.h) * g_Config.m_EcSwapTimerPosY / 100.0f;
-
-	for(size_t i = 0; i < vEntries.size(); i++)
+	char aaNames[MAX_CLIENTS][2 * MAX_NAME_LENGTH + 8];
+	char aaTimes[MAX_CLIENTS][16];
+	int NumEntries = 0;
+	float MaxNameWidth = 0.0f;
+	for(size_t i = 0; i < vEntries.size() && NumEntries < MAX_CLIENTS; i++)
 	{
 		const auto &Entry = vEntries[i];
 		if(!GameClient()->m_aClients[Entry.m_FromClientId].m_Active || !GameClient()->m_aClients[Entry.m_ToClientId].m_Active)
@@ -1728,19 +1771,58 @@ void CHud::RenderSwapTimer()
 			continue;
 		}
 
-		CUIRect Line;
-		if(i != 0)
-			Base.HSplitTop(Margin, &Base, nullptr);
-		Base.HSplitTop(LineSize, &Line, &Base);
-
-		char aBuf[128 + 2 * MAX_NAME_LENGTH];
+		str_format(aaNames[NumEntries], sizeof(aaNames[NumEntries]), "%s → %s", GameClient()->m_aClients[Entry.m_FromClientId].m_aName, GameClient()->m_aClients[Entry.m_ToClientId].m_aName);
 		if(SwapTime > 0)
-			str_format(aBuf, sizeof(aBuf), "%s → %s. In %d", GameClient()->m_aClients[Entry.m_FromClientId].m_aName, GameClient()->m_aClients[Entry.m_ToClientId].m_aName, SwapTime);
+			str_format(aaTimes[NumEntries], sizeof(aaTimes[NumEntries]), "%d", SwapTime);
 		else
-			str_format(aBuf, sizeof(aBuf), "%s → %s. Exp %d", GameClient()->m_aClients[Entry.m_FromClientId].m_aName, GameClient()->m_aClients[Entry.m_ToClientId].m_aName, ExpTime);
+			str_format(aaTimes[NumEntries], sizeof(aaTimes[NumEntries]), "%d", ExpTime);
 
-		Ui()->DoLabel(&Line, aBuf, FontSize, g_Config.m_EcSwapTimerOnLeftSide ? TEXTALIGN_ML : TEXTALIGN_MR);
+		const float NameWidth = TextRender()->TextWidth(5.0f, aaNames[NumEntries]) + TextRender()->TextWidth(8.0f, aaTimes[NumEntries]) + 12.0f;
+		MaxNameWidth = std::max(MaxNameWidth, NameWidth);
+		NumEntries++;
 	}
+
+	if(NumEntries == 0)
+	{
+		s_PanelStart = 0;
+		return;
+	}
+
+	const float Age = (time() - s_PanelStart) / (float)time_freq();
+	const float Progress = std::clamp(Age / 0.15f, 0.0f, 1.0f);
+	const float Eased = 1.0f - (1.0f - Progress) * (1.0f - Progress) * (1.0f - Progress);
+	const float Alpha = 0.2f + 0.8f * Eased;
+
+	const float NameFont = 5.0f;
+	const float TimeFont = 8.0f;
+	const float Padding = 4.0f;
+	const float RowGap = 1.0f;
+	const float EntryHeight = NameFont + RowGap;
+
+	const float PanelWidth = MaxNameWidth + 2.0f * Padding;
+	const float PanelHeight = 2.0f * Padding + NumEntries * EntryHeight;
+	// DOClient: centered along the bottom edge, above the chat
+	const float PanelX = (m_Width - PanelWidth) / 2.0f;
+	const float PanelY = m_Height - PanelHeight - 34.0f;
+
+	// same look as the rest of the hud panels
+	Graphics()->DrawRect(PanelX, PanelY, PanelWidth, PanelHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f * Alpha), IGraphics::CORNER_ALL, 5.0f);
+
+	float CursorY = PanelY + Padding;
+	for(int i = 0; i < NumEntries; i++)
+	{
+		const float StartX = PanelX + Padding;
+		const bool Ready = atoi(aaTimes[i]) <= 0;
+
+		TextRender()->TextColor(ColorRGBA(0.85f, 0.88f, 0.95f, Alpha));
+		TextRender()->Text(StartX, CursorY, NameFont, aaNames[i], -1.0f);
+
+		TextRender()->TextColor(Ready ? ColorRGBA(0.45f, 1.0f, 0.5f, Alpha) : ColorRGBA(0.95f, 0.95f, 0.95f, Alpha));
+		TextRender()->Text(StartX + MaxNameWidth - TextRender()->TextWidth(TimeFont, aaTimes[i]), CursorY - (TimeFont - NameFont) / 2.0f, TimeFont, aaTimes[i], -1.0f);
+
+		CursorY += EntryHeight;
+	}
+	TextRender()->TextColor(TextRender()->DefaultTextColor());
 }
 
 void CHud::RenderLocalTime(float x)
