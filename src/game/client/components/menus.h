@@ -592,6 +592,7 @@ protected:
 	// found in menus_settings_doclient.cpp
 	void RenderSettingsDOClient(CUIRect MainView);
 	void RenderDOClientSettings(CUIRect MainView);
+	void RenderDOClientVisual(CUIRect MainView); // DOClient visual settings subtab
 	void RenderDOClientWarList(CUIRect MainView);
 	void RegisterDOClientCommands();
 
