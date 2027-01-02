@@ -596,6 +596,14 @@ void CSpectator::OnRender()
 			TextRender()->Text(Width / 2.0f + x - TeeInfo.m_Size / 2.0f, Height / 2.0f + y + BoxMove + (LineHeight - FontSize) / 2.f, FontSize, "♥", 220.0f);
 			TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 		}
+		else if(g_Config.m_EcSpecMenuPrefixes && GameClient()->m_WarList.m_aCache[GameClient()->m_Snap.m_apInfoByDDTeamName[i]->m_ClientId].m_Type >= 0 && g_Config.m_EcWarListPrefix[0] != '\0')
+		{
+			char aWarPrefix[64];
+			str_format(aWarPrefix, sizeof(aWarPrefix), "%s ", g_Config.m_EcWarListPrefix);
+			TextRender()->TextColor(GameClient()->m_WarList.ColorForClient(GameClient()->m_Snap.m_apInfoByDDTeamName[i]->m_ClientId).WithAlpha(TeeAlpha));
+			TextRender()->Text(Width / 2.0f + x - TeeInfo.m_Size / 2.0f, Height / 2.0f + y + BoxMove + (LineHeight - FontSize) / 2.f, FontSize, aWarPrefix, 220.0f);
+			TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
+		}
 
 		y += LineHeight;
 	}

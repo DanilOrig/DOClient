@@ -52,6 +52,9 @@ void CNetClient::Disconnect(const char *pReason)
 
 void CNetClient::Update()
 {
+#if defined(CONF_FAKEPING)
+	m_Connection.FlushDelayed();
+#endif
 	m_Connection.Update();
 	if(m_Connection.State() == CNetConnection::EState::ERROR)
 		Disconnect(m_Connection.ErrorString());
@@ -202,6 +205,20 @@ int CNetClient::Flush()
 {
 	return m_Connection.Flush();
 }
+
+#if defined(CONF_FAKEPING)
+void CNetClient::FlushDelayed()
+{
+	m_Connection.FlushDelayed();
+}
+
+
+void CNetClient::SetFakePing(int Ms)
+{
+	m_Connection.SetFakePing(Ms);
+}
+#endif
+
 
 bool CNetClient::GotProblems(int64_t MaxLatency) const
 {

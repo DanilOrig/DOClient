@@ -16,7 +16,8 @@ struct CListboxItem
 class CListBox : private CUIElementBase
 {
 private:
-	CUIRect m_ListBoxView;
+	
+CUIRect m_ListBoxView;
 	CUIRect m_RowView;
 	float m_ListBoxRowHeight;
 	int m_ListBoxItemIndex;

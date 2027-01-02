@@ -189,5 +189,8 @@ void CCountryFlags::Render(const CCountryFlag &Flag, ColorRGBA Color, float x, f
 
 void CCountryFlags::Render(int CountryCode, ColorRGBA Color, float x, float y, float w, float h)
 {
+	// Some servers/clients send out of range country codes, skip them instead of asserting
+	if(CountryCode < CountryCode::MINIMUM || CountryCode > CountryCode::MAXIMUM)
+		return;
 	Render(GetByCountryCode(CountryCode), Color, x, y, w, h);
 }

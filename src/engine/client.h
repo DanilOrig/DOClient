@@ -215,6 +215,9 @@ public:
 	// actions
 	virtual void Connect(const char *pAddress, const char *pPassword = nullptr) = 0;
 	virtual void Disconnect() = 0;
+#if defined(CONF_FAKEPING)
+	virtual void SetFakePing(int Ms) {};
+#endif
 
 	// dummy
 	virtual void DummyDisconnect(const char *pReason) = 0;

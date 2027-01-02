@@ -25,6 +25,7 @@
 #include <game/layers.h>
 #include <game/localization.h>
 
+#include <algorithm>
 #include <cmath>
 
 CHud::CHud()
@@ -610,6 +611,9 @@ void CHud::RenderTeambalanceWarning()
 
 void CHud::RenderCursor()
 {
+	if(g_Config.m_Ec45Degrees && !GameClient()->m_Snap.m_SpecInfo.m_Active && Client()->State() != IClient::STATE_DEMOPLAYBACK) // src_do
+		return;
+
 	int CurWeapon = 0;
 	vec2 TargetPos;
 	float Alpha = 1.0f;
@@ -1295,47 +1299,55 @@ void CHud::RenderSpectatorCount()
 
 	const float Fontsize = 6.0f;
 	const float BoxHeight = 14.f;
-	const float BoxWidth = 13.f + TextRender()->TextWidth(Fontsize, aBuf);
-	// DOClient: names of the players watching us
-	int aSpectatorIds[MAX_CLIENTS];
-	int ServerSpectatorCount = 0;
-	int NumSpectatorIds = 0;
-	char aaSpectatorNames[6][MAX_NAME_LENGTH];
-	int NumNameLines = 0;
-	float NamesWidth = 0.0f;
+	const float LineHeight = Fontsize + 1.0f;
+	const float CountBoxWidth = 13.f + TextRender()->TextWidth(Fontsize, aBuf);
+
+	// names of the players watching us (only when the server tells us who they are)
+	int aIds[MAX_CLIENTS];
+	int ServerCount = 0;
+	int NumIds = 0;
+	bool ExactSpectators = false;
 	if(g_Config.m_EcShowSpectators && g_Config.m_EcSpectatorsShowNames)
 	{
-		NumSpectatorIds = GameClient()->m_SpectateYou.GetSpectatorData(aSpectatorIds, MAX_CLIENTS, &ServerSpectatorCount);
-		if(ServerSpectatorCount > 0 && NumSpectatorIds > ServerSpectatorCount)
-			NumSpectatorIds = ServerSpectatorCount;
+		NumIds = GameClient()->m_SpectateYou.GetSpectatorData(aIds, MAX_CLIENTS, &ServerCount);
+		// never show more names than the server counted
+		if(ServerCount > 0 && NumIds > ServerCount)
+			NumIds = ServerCount;
+		ExactSpectators = NumIds > 0;
+	}
+
+	char aaNames[6][MAX_NAME_LENGTH];
+	int NumNameLines = 0;
+	float NamesWidth = 0.0f;
+	if(ExactSpectators)
+	{
 		const int MaxShown = 5;
 		int Shown = 0;
-		for(int i = 0; i < NumSpectatorIds && Shown < MaxShown; i++)
+		for(int i = 0; i < NumIds && Shown < MaxShown; i++)
 		{
-			const char *pName = GameClient()->m_aClients[aSpectatorIds[i]].m_aName;
+			const char *pName = GameClient()->m_aClients[aIds[i]].m_aName;
 			if(pName[0] == '\0')
 				continue;
-			str_copy(aaSpectatorNames[NumNameLines], pName);
+			str_copy(aaNames[NumNameLines], pName, MAX_NAME_LENGTH);
 			NamesWidth = std::max(NamesWidth, TextRender()->TextWidth(Fontsize, pName));
 			NumNameLines++;
 			Shown++;
 		}
-		if(ServerSpectatorCount > Shown && NumNameLines < 6)
+		if(ServerCount > Shown && NumNameLines < 6)
 		{
 			char aMore[16];
-			str_format(aMore, sizeof(aMore), "+%d", ServerSpectatorCount - Shown);
-			str_copy(aaSpectatorNames[NumNameLines], aMore);
+			str_format(aMore, sizeof(aMore), "+%d", ServerCount - Shown);
+			str_copy(aaNames[NumNameLines], aMore, MAX_NAME_LENGTH);
 			NamesWidth = std::max(NamesWidth, TextRender()->TextWidth(Fontsize, aMore));
 			NumNameLines++;
 		}
 	}
-	const float NameLineHeight = Fontsize + 1.0f;
-	const float NamesHeight = NumNameLines > 0 ? NumNameLines * NameLineHeight + 3.0f : 0.0f;
-	const float TotalWidth = std::max(BoxWidth, NamesWidth + 8.0f);
 
+	const float BoxWidth = std::max(CountBoxWidth, NamesWidth + 8.0f);
+	const float NamesHeight = NumNameLines > 0 ? NumNameLines * LineHeight + 3.0f : 0.0f;
 
-	float StartX = m_Width - TotalWidth;
-	float StartY = 285.0f - BoxHeight - 4 - NamesHeight; // 4 units distance to the next display;
+	float StartX = m_Width - BoxWidth;
+	float StartY = 285.0f - BoxHeight - 4; // 4 units distance to the next display;
 	if(g_Config.m_ClShowhudPlayerPosition || g_Config.m_ClShowhudPlayerSpeed || g_Config.m_ClShowhudPlayerAngle)
 	{
 		StartY -= 4;
@@ -1353,7 +1365,10 @@ void CHud::RenderSpectatorCount()
 		StartY = StartY - DummyActionsHeight - 4; // dummy actions height and padding
 	}
 
-	Graphics()->DrawRect(StartX, StartY, TotalWidth, BoxHeight + NamesHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), IGraphics::CORNER_L, 5.0f);
+	// keep the whole block (count + names) together and growing upwards
+	StartY -= NamesHeight;
+	const float TotalHeight = BoxHeight + NamesHeight;
+	Graphics()->DrawRect(StartX, StartY, BoxWidth, TotalHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), IGraphics::CORNER_L, 5.0f);
 
 	float y = StartY + BoxHeight / 3;
 	float x = StartX + 2;
@@ -1365,8 +1380,8 @@ void CHud::RenderSpectatorCount()
 
 	for(int i = 0; i < NumNameLines; i++)
 	{
-		const float NameWidth = TextRender()->TextWidth(Fontsize, aaSpectatorNames[i]);
-		TextRender()->Text(StartX + TotalWidth - NameWidth - 3.0f, StartY + BoxHeight + 1.0f + i * NameLineHeight, Fontsize, aaSpectatorNames[i], -1.0f);
+		const float NameWidth = TextRender()->TextWidth(Fontsize, aaNames[i]);
+		TextRender()->Text(m_Width - NameWidth - 4.0f, StartY + BoxHeight + 1.0f + i * LineHeight, Fontsize, aaNames[i], -1.0f);
 	}
 }
 
@@ -1801,11 +1816,9 @@ void CHud::RenderSwapTimer()
 
 	const float PanelWidth = MaxNameWidth + 2.0f * Padding;
 	const float PanelHeight = 2.0f * Padding + NumEntries * EntryHeight;
-	// DOClient: centered along the bottom edge, above the chat
 	const float PanelX = (m_Width - PanelWidth) / 2.0f;
 	const float PanelY = m_Height - PanelHeight - 34.0f;
 
-	// same look as the rest of the hud panels
 	Graphics()->DrawRect(PanelX, PanelY, PanelWidth, PanelHeight, ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f * Alpha), IGraphics::CORNER_ALL, 5.0f);
 
 	float CursorY = PanelY + Padding;

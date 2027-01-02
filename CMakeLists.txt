@@ -2670,10 +2670,6 @@ if(CLIENT)
     components/effects.h
     components/emoticon.cpp
     components/emoticon.h
-    components/edgehelper.cpp
-    components/edgehelper.h
-    components/spectateyou.cpp
-    components/spectateyou.h
     components/envelope_state.cpp
     components/envelope_state.h
     components/flow.cpp
@@ -2740,6 +2736,23 @@ if(CLIENT)
     components/race_demo.h
     components/scoreboard.cpp
     components/scoreboard.h
+    components/spectateyou.cpp
+    components/edgehelper.cpp
+    components/outlines.cpp
+    components/trails.cpp
+    components/rainbow.cpp
+    components/chat_bubbles.cpp
+    components/frozenhud.cpp
+    components/outlines.h
+    components/trails.h
+    components/rainbow.h
+    components/chat_bubbles.h
+    components/frozenhud.h
+    components/shared_gunpacks.cpp
+    components/shared_gunpacks.h
+    components/dobinds.cpp
+    components/dobinds.h
+    components/spectateyou.h
     components/skins.cpp
     components/skins.h
     components/skins7.cpp

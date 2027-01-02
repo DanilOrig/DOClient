@@ -199,6 +199,7 @@ void CParticles::RenderGroup(int Group)
 		FirstParticleOffset = SPRITE_PART_SNOWFLAKE;
 		ParticleQuadContainerIndex = m_ExtraParticleQuadContainerIndex;
 	}
+	const bool UseSharedParticles = (Group != GROUP_EXTRA && Group != GROUP_TRAIL_EXTRA); // src_do
 
 	// don't use the buffer methods here, else the old renderer gets many draw calls
 	if(Graphics()->IsQuadContainerBufferingEnabled())
@@ -212,6 +213,7 @@ void CParticles::RenderGroup(int Group)
 		// batching makes sense for stuff like ninja particles
 		ColorRGBA LastColor;
 		int LastQuadOffset = 0;
+		int LastClientId = -1; // src_do
 
 		if(i != -1)
 		{
@@ -233,6 +235,7 @@ void CParticles::RenderGroup(int Group)
 				Alpha);
 
 			LastQuadOffset = m_aParticles[i].m_Spr;
+			LastClientId = m_aParticles[i].m_ClientId; // src_do
 		}
 
 		while(i != -1)
@@ -250,13 +253,14 @@ void CParticles::RenderGroup(int Group)
 			// the current position, respecting the size, is inside the viewport, render it, else ignore
 			if(ParticleIsVisibleOnScreen(p, Size))
 			{
-				if((size_t)CurParticleRenderCount == GRAPHICS_MAX_PARTICLES_RENDER_COUNT || LastColor.r != m_aParticles[i].m_Color.r || LastColor.g != m_aParticles[i].m_Color.g || LastColor.b != m_aParticles[i].m_Color.b || LastColor.a != Alpha || LastQuadOffset != QuadOffset)
+				if((size_t)CurParticleRenderCount == GRAPHICS_MAX_PARTICLES_RENDER_COUNT || LastColor.r != m_aParticles[i].m_Color.r || LastColor.g != m_aParticles[i].m_Color.g || LastColor.b != m_aParticles[i].m_Color.b || LastColor.a != Alpha || LastQuadOffset != QuadOffset || (UseSharedParticles && LastClientId != m_aParticles[i].m_ClientId))
 				{
 					dbg_assert(LastQuadOffset >= FirstParticleOffset, "Invalid particle offsets: %d < %d", LastQuadOffset, FirstParticleOffset);
-					Graphics()->TextureSet(aParticles[LastQuadOffset - FirstParticleOffset]);
+					Graphics()->TextureSet(UseSharedParticles ? GameClient()->m_SharedGunpacks.ParticleTexture(LastClientId, LastQuadOffset - FirstParticleOffset) : aParticles[LastQuadOffset - FirstParticleOffset]); // src_do
 					Graphics()->RenderQuadContainerAsSpriteMultiple(ParticleQuadContainerIndex, LastQuadOffset - FirstParticleOffset, CurParticleRenderCount, s_aParticleRenderInfo);
 					CurParticleRenderCount = 0;
 					LastQuadOffset = QuadOffset;
+					LastClientId = m_aParticles[i].m_ClientId; // src_do
 
 					Graphics()->SetColor(
 						m_aParticles[i].m_Color.r,
@@ -284,7 +288,7 @@ void CParticles::RenderGroup(int Group)
 		if(CurParticleRenderCount > 0)
 		{
 			dbg_assert(LastQuadOffset >= FirstParticleOffset, "Invalid particle offsets: %d < %d", LastQuadOffset, FirstParticleOffset);
-			Graphics()->TextureSet(aParticles[LastQuadOffset - FirstParticleOffset]);
+			Graphics()->TextureSet(UseSharedParticles ? GameClient()->m_SharedGunpacks.ParticleTexture(LastClientId, LastQuadOffset - FirstParticleOffset) : aParticles[LastQuadOffset - FirstParticleOffset]); // src_do
 			Graphics()->RenderQuadContainerAsSpriteMultiple(ParticleQuadContainerIndex, LastQuadOffset - FirstParticleOffset, CurParticleRenderCount, s_aParticleRenderInfo);
 		}
 	}
@@ -308,7 +312,7 @@ void CParticles::RenderGroup(int Group)
 			// the current position, respecting the size, is inside the viewport, render it, else ignore
 			if(ParticleIsVisibleOnScreen(p, Size))
 			{
-				Graphics()->TextureSet(aParticles[m_aParticles[i].m_Spr - FirstParticleOffset]);
+				Graphics()->TextureSet(UseSharedParticles ? GameClient()->m_SharedGunpacks.ParticleTexture(m_aParticles[i].m_ClientId, m_aParticles[i].m_Spr - FirstParticleOffset) : aParticles[m_aParticles[i].m_Spr - FirstParticleOffset]); // src_do
 				Graphics()->QuadsBegin();
 
 				Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);

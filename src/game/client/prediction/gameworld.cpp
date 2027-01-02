@@ -350,7 +350,7 @@ void CGameWorld::CreateExplosion(vec2 Pos, int Owner, int Weapon, bool NoDamage,
 	if(m_WorldConfig.m_IsDDRace && m_WorldConfig.m_PredictDDRace)
 	{
 		// vanilla has different projectile physics
-		CreatePredictedExplosionEvent(Pos, Id);
+		CreatePredictedExplosionEvent(Pos, Id, Owner); // src_do
 	}
 
 	// deal damage
@@ -866,15 +866,17 @@ void CGameWorld::CreatePredictedSound(vec2 Pos, int SoundId, int Id)
 	CreatePredictedEvent(Event);
 }
 
-void CGameWorld::CreatePredictedExplosionEvent(vec2 Pos, int Id)
+void CGameWorld::CreatePredictedExplosionEvent(vec2 Pos, int Id, int OwnerId) // src_do
 {
 	CPredictedEvent Event(NETEVENTTYPE_EXPLOSION, Pos, Id, GameTick());
+	Event.m_OwnerId = OwnerId;
 	CreatePredictedEvent(Event);
 }
 
-void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id)
+void CGameWorld::CreatePredictedHammerHitEvent(vec2 Pos, int Id, int OwnerId) // src_do
 {
 	CPredictedEvent Event(NETEVENTTYPE_HAMMERHIT, Pos, Id, GameTick());
+	Event.m_OwnerId = (OwnerId >= 0) ? OwnerId : Id;
 	CreatePredictedEvent(Event);
 }
 

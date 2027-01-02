@@ -796,6 +796,7 @@ void CClient::Disconnect()
 	{
 		DisconnectWithReason(nullptr);
 	}
+
 }
 
 bool CClient::DummyConnected() const
@@ -2835,6 +2836,7 @@ void CClient::UpdateDemoIntraTimers()
 void CClient::Update()
 {
 	PumpNetwork();
+
 
 	// update editor/gameclient, before input snapping
 	if(m_EditorActive)
@@ -5706,3 +5708,12 @@ void CClient::SetLoggers(std::shared_ptr<ILogger> &&pFileLogger, std::shared_ptr
 	m_pFileLogger = pFileLogger;
 	m_pStdoutLogger = pStdoutLogger;
 }
+
+#if defined(CONF_FAKEPING)
+void CClient::SetFakePing(int Ms)
+{
+	for(auto &NetClient : m_aNetClient)
+		NetClient.SetFakePing(Ms);
+}
+#endif
+

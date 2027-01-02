@@ -129,34 +129,95 @@ int CMenus::DoButton_Toggle(const void *pId, int Checked, const CUIRect *pRect, 
 	return Active ? Ui()->DoButtonLogic(pId, Checked, pRect, Flags) : 0;
 }
 
-int CMenus::DoButton_Menu(CButtonContainer *pButtonContainer, const char *pText, int Checked, const CUIRect *pRect, const unsigned Flags, const char *pImageName, int Corners, float Rounding, float FontFactor, ColorRGBA Color, const void *pImageHotId, SUIAnimator *)
+int CMenus::DoButton_Menu(CButtonContainer *pButtonContainer, const char *pText, int Checked, const CUIRect *pRect, const unsigned Flags, const char *pImageName, int Corners, float Rounding, float FontFactor, ColorRGBA Color, const void *pImageHotId, SUIAnimator *pAnimator)
 {
-	CUIRect Text = *pRect;
+	CUIRect Rect = *pRect;
+	const bool MouseInside = Ui()->HotItem() == pButtonContainer || (pImageHotId != nullptr && Ui()->HotItem() == pImageHotId);
+	float Anim = (Checked || MouseInside) ? 1.0f : 0.0f;
+
+	// Smooth hover animation for menu buttons: the animator is stored per button
+	// container, so every menu gets the same easing without touching call sites.
+	if(pAnimator == nullptr && pButtonContainer != nullptr)
+	{
+		static const void *s_apAnimatorKeys[64] = {};
+		static SUIAnimator s_aAnimatorStore[64];
+		static int s_NextAnimatorSlot = 0;
+		for(int i = 0; i < 64; i++)
+		{
+			if(s_apAnimatorKeys[i] == pButtonContainer)
+			{
+				pAnimator = &s_aAnimatorStore[i];
+				break;
+			}
+		}
+		if(pAnimator == nullptr)
+		{
+			const int Slot = s_NextAnimatorSlot++ % 64;
+			s_apAnimatorKeys[Slot] = pButtonContainer;
+			s_aAnimatorStore[Slot] = SUIAnimator{};
+			pAnimator = &s_aAnimatorStore[Slot];
+		}
+	}
+
+	if(pAnimator != nullptr)
+	{
+		auto Time = time_get_nanoseconds();
+		if(pAnimator->m_Time + 100ms < Time)
+		{
+			pAnimator->m_Value = pAnimator->m_Active ? 1.0f : 0.0f;
+			pAnimator->m_Time = Time;
+		}
+		pAnimator->m_Active = MouseInside;
+		const double Step = (Time - pAnimator->m_Time).count() / (double)std::chrono::nanoseconds(120ms).count();
+		if(pAnimator->m_Active)
+			pAnimator->m_Value = std::clamp<float>(pAnimator->m_Value + Step, 0.0f, 1.0f);
+		else
+			pAnimator->m_Value = std::clamp<float>(pAnimator->m_Value - Step, 0.0f, 1.0f);
+		pAnimator->m_Time = Time;
+		Anim = pAnimator->m_Value;
+
+		Rect.w += Anim * 6.0f;
+		Rect.x -= Anim * 3.0f;
+	}
+
+	CUIRect Text = Rect;
 
 	if(Checked)
 		Color = ColorRGBA(0.6f, 0.6f, 0.6f, 0.5f);
 	Color.a *= Ui()->ButtonColorMul(pButtonContainer);
 
-	pRect->Draw(Color, Corners, Rounding);
+	Rect.Draw(Color, Corners, Rounding);
+	if(Anim > 0.0f)
+		Rect.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.08f * Anim), Corners, Rounding);
 
 	if(pImageName)
 	{
 		CUIRect Image;
-		pRect->VSplitRight(pRect->h * BUTTON_IMAGE_WIDTH_FACTOR, &Text, &Image); // always correct ratio for image
+		Rect.VSplitRight(Rect.h * BUTTON_IMAGE_WIDTH_FACTOR, &Text, &Image); // always correct ratio for image
 
 		// render image
 		const CMenuImage *pImage = FindMenuImage(pImageName);
 		if(pImage)
 		{
-			const bool ImageHot = Ui()->HotItem() == pButtonContainer || (pImageHotId != nullptr && Ui()->HotItem() == pImageHotId);
-			Graphics()->TextureSet(ImageHot ? pImage->m_OrgTexture : pImage->m_GreyTexture);
 			Graphics()->WrapClamp();
+			IGraphics::CQuadItem QuadItem(Image.x, Image.y, Image.w, Image.h);
+
+			Graphics()->TextureSet(pImage->m_GreyTexture);
 			Graphics()->QuadsBegin();
 			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-			IGraphics::CQuadItem QuadItem(Image.x, Image.y, Image.w, Image.h);
 			Graphics()->QuadsDrawTL(&QuadItem, 1);
 			Graphics()->QuadsEnd();
+
+			if(Anim > 0.0f)
+			{
+				Graphics()->TextureSet(pImage->m_OrgTexture);
+				Graphics()->QuadsBegin();
+				Graphics()->SetColor(1.0f, 1.0f, 1.0f, Anim);
+				Graphics()->QuadsDrawTL(&QuadItem, 1);
+				Graphics()->QuadsEnd();
+			}
 			Graphics()->WrapNormal();
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 		}
 	}
 

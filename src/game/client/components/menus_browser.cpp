@@ -301,7 +301,8 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 		}
 		CUIElement *pUiElement = vpServerBrowserUiElements[i];
 
-		const CListboxItem ListItem = s_ListBox.DoNextItem(&vServerbrowserElementIds[i], str_comp(pItem->m_aAddress, g_Config.m_UiServerAddress) == 0);
+		const bool AddressSelected = str_comp(pItem->m_aAddress, g_Config.m_UiServerAddress) == 0;
+		const CListboxItem ListItem = s_ListBox.DoNextItem(&vServerbrowserElementIds[i], AddressSelected);
 		if(ListItem.m_Selected)
 			m_SelectedIndex = i;
 
@@ -474,9 +475,11 @@ void CMenus::RenderServerbrowserServerList(CUIRect View, bool &WasListboxItemAct
 			{
 				str_copy(g_Config.m_UiServerAddress, pItem->m_aAddress);
 				m_ServerBrowserShouldRevealSelection = true;
+
 			}
 		}
 	}
+
 
 	WasListboxItemActivated = s_ListBox.WasItemActivated();
 }
@@ -811,10 +814,11 @@ void CMenus::RenderServerbrowserFilters(CUIRect View)
 		}
 
 		static CButtonContainer s_TypesButton;
-		if(DoButton_MenuTab(&s_TypesButton, Localize("Types"), s_ActiveTab == FILTERTAB_TYPES, &TypesTab, IGraphics::CORNER_TR, nullptr, &ColorInactive, &ColorActive, nullptr, 4.0f))
+		if(DoButton_MenuTab(&s_TypesButton, Localize("Types"), s_ActiveTab == FILTERTAB_TYPES, &TypesTab, IGraphics::CORNER_NONE, nullptr, &ColorInactive, &ColorActive, nullptr, 4.0f))
 		{
 			s_ActiveTab = FILTERTAB_TYPES;
 		}
+
 
 		if(s_ActiveTab == FILTERTAB_COUNTRIES)
 		{
@@ -1378,6 +1382,24 @@ void CMenus::RenderServerbrowserInfoScoreboard(CUIRect View, const CServerInfo *
 				TextRender()->TextColor(TextRender()->DefaultTextColor());
 				TextRender()->TextEx(&NameCursor, pFilteredStr + FilterLen, -1);
 			});
+		if(!Printed && g_Config.m_EcWarListPrefixesServerInfo && g_Config.m_EcWarListPrefix[0] != '\0')
+		{
+			const CWarList *pWarList = &GameClient()->m_WarList;
+			for(const CWarListEntry &Entry : pWarList->m_vEntries)
+			{
+				const bool NameMatch = Entry.m_aName[0] != '\0' && !str_comp(pName, Entry.m_aName);
+				const bool ClanMatch = Entry.m_aName[0] == '\0' && Entry.m_aClan[0] != '\0' && CurrentClient.m_aClan[0] != '\0' && !str_comp(CurrentClient.m_aClan, Entry.m_aClan);
+				if((NameMatch || ClanMatch) && Entry.m_Type >= 0 && Entry.m_Type < (int)pWarList->m_vTypes.size())
+				{
+					char aWarPrefix[64];
+					str_format(aWarPrefix, sizeof(aWarPrefix), "%s ", g_Config.m_EcWarListPrefix);
+					TextRender()->TextColor(pWarList->m_vTypes[Entry.m_Type].m_Color);
+					TextRender()->TextEx(&NameCursor, aWarPrefix, -1);
+					TextRender()->TextColor(TextRender()->DefaultTextColor());
+					break;
+				}
+			}
+		}
 		if(!Printed)
 			TextRender()->TextEx(&NameCursor, pName, -1);
 

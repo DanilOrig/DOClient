@@ -342,6 +342,9 @@ public:
 	void Connect(const char *pAddress, const char *pPassword = nullptr) override;
 	void DisconnectWithReason(const char *pReason);
 	void Disconnect() override;
+#if defined(CONF_FAKEPING)
+	void SetFakePing(int Ms) override;
+#endif
 
 	void DummyDisconnect(const char *pReason) override;
 	void DummyConnect() override;

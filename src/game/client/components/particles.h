@@ -27,6 +27,7 @@ struct CParticle
 		m_FlowAffected = 1.0f;
 		m_Color = ColorRGBA(1, 1, 1, 1);
 		m_Collides = true;
+		m_ClientId = -1; // src_do
 	}
 
 	vec2 m_Pos;
@@ -54,6 +55,7 @@ struct CParticle
 	ColorRGBA m_Color;
 
 	bool m_Collides;
+	int m_ClientId; // src_do
 
 	// set by the particle system
 	float m_Life;

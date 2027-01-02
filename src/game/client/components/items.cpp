@@ -120,7 +120,8 @@ void CItems::RenderProjectile(const CProjectileData *pCurrent, int ItemId, const
 
 	if(GameClient()->m_GameSkin.m_aSpriteWeaponProjectiles[CurWeapon].IsValid())
 	{
-		Graphics()->TextureSet(GameClient()->m_GameSkin.m_aSpriteWeaponProjectiles[CurWeapon]);
+		const int OwnerId = (pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0) ? pCurrent->m_Owner : -1;
+		Graphics()->TextureSet(GameClient()->m_SharedGunpacks.ProjectileTexture(OwnerId, CurWeapon)); // src_do
 		Graphics()->SetColor(1.f, 1.f, 1.f, Alpha);
 		Graphics()->RenderQuadContainerAsSprite(m_ItemsQuadContainerIndex, m_aProjectileOffset[CurWeapon], Pos.x, Pos.y);
 	}
@@ -333,10 +334,10 @@ void CItems::RenderLaser(const CLaserData *pCurrent, bool IsPredicted)
 		TicksHead *= (((pCurrent->m_Subtype >> 1) % 3) * 4.0f) + 1;
 		TicksHead *= (pCurrent->m_Subtype & 1) ? -1 : 1;
 	}
-	RenderLaser(pCurrent->m_From, pCurrent->m_To, OuterColor, InnerColor, Ticks, TicksHead, Type);
+	RenderLaser(pCurrent->m_From, pCurrent->m_To, OuterColor, InnerColor, Ticks, TicksHead, Type, (pCurrent->m_ExtraInfo && pCurrent->m_Owner >= 0) ? pCurrent->m_Owner : -1); // src_do
 }
 
-void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type) const
+void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA InnerColor, float TicksBody, float TicksHead, int Type, int OwnerId) const // src_do
 {
 	float Len = distance(Pos, From);
 
@@ -470,7 +471,7 @@ void CItems::RenderLaser(vec2 From, vec2 Pos, ColorRGBA OuterColor, ColorRGBA In
 	else
 	{
 		int CurParticle = (int)TicksHead % 3;
-		Graphics()->TextureSet(GameClient()->m_ParticlesSkin.m_aSpriteParticleSplat[CurParticle]);
+		Graphics()->TextureSet(GameClient()->m_SharedGunpacks.ParticleTexture(OwnerId, 2 + CurParticle)); // src_do
 		Graphics()->QuadsSetRotation((int)TicksHead);
 		if(g_Config.m_EcLaserGlow && g_Config.m_EcLaserGlowIntensity > 0)
 		{

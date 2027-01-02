@@ -272,6 +272,61 @@ void CWarList::OnUpdate()
 	UpdateCache();
 }
 
+// reads a quoted token ("), or a plain token without spaces
+static bool ReadQuotedToken(const char **ppCursor, char *pOut, int OutSize)
+{
+	pOut[0] = '\0';
+	const char *p = *ppCursor;
+	while(*p == ' ' || *p == '\t')
+		p++;
+	if(*p == '\0')
+		return false;
+
+	if(*p == '"')
+	{
+		p++;
+		int Len = 0;
+		while(*p != '\0' && *p != '"' && Len < OutSize - 1)
+			pOut[Len++] = *p++;
+		pOut[Len] = '\0';
+		if(*p == '"')
+			p++;
+		*ppCursor = p;
+		return true;
+	}
+
+	int Len = 0;
+	while(*p != '\0' && *p != ' ' && *p != '\t' && Len < OutSize - 1)
+		pOut[Len++] = *p++;
+	pOut[Len] = '\0';
+	*ppCursor = p;
+	return Len > 0;
+}
+
+// reads the rest of the line as a reason (quoted or plain)
+static void ReadRestOfLine(const char **ppCursor, char *pOut, int OutSize)
+{
+	pOut[0] = '\0';
+	const char *p = *ppCursor;
+	while(*p == ' ' || *p == '\t')
+		p++;
+	if(*p == '\0')
+		return;
+	if(*p == '"')
+	{
+		p++;
+		int Len = 0;
+		while(*p != '\0' && *p != '"' && Len < OutSize - 1)
+			pOut[Len++] = *p++;
+		pOut[Len] = '\0';
+	}
+	else
+	{
+		str_copy(pOut, p, OutSize);
+	}
+	*ppCursor = p;
+}
+
 void CWarList::Load()
 {
 	m_vEntries.clear();
@@ -331,13 +386,20 @@ void CWarList::Load()
 			char aName[MAX_NAME_LENGTH] = "";
 			char aClan[MAX_CLAN_LENGTH] = "";
 			char aReason[WARLIST_MAX_REASON] = "";
-			int Matched = sscanf(pLine, "%15s %63s %63s %127[^\n]", aType, aName, aClan, aReason);
-			if(Matched < 3)
+			const char *pCursor = pLine;
+			if(!ReadQuotedToken(&pCursor, aType, sizeof(aType)))
 				continue;
+			if(!ReadQuotedToken(&pCursor, aName, sizeof(aName)))
+				continue;
+			if(!ReadQuotedToken(&pCursor, aClan, sizeof(aClan)))
+				continue;
+			ReadRestOfLine(&pCursor, aReason, sizeof(aReason));
 			if(str_comp(aName, "-") == 0)
 				aName[0] = '\0';
 			if(str_comp(aClan, "-") == 0)
 				aClan[0] = '\0';
+			if(aName[0] == '\0' && aClan[0] == '\0')
+				continue; // skip broken/empty entries
 
 			int Type = FindType(aType);
 			if(Type < 0)
@@ -346,9 +408,19 @@ void CWarList::Load()
 			CWarListEntry Entry;
 			str_copy(Entry.m_aName, aName);
 			str_copy(Entry.m_aClan, aClan);
-			str_copy(Entry.m_aReason, Matched >= 4 ? aReason : "");
+			str_copy(Entry.m_aReason, aReason);
 			Entry.m_Type = Type;
-			m_vEntries.push_back(Entry);
+			bool Duplicate = false;
+			for(const auto &Existing : m_vEntries)
+			{
+				if(Existing.m_Type == Entry.m_Type && str_comp(Existing.m_aName, Entry.m_aName) == 0 && str_comp(Existing.m_aClan, Entry.m_aClan) == 0)
+				{
+					Duplicate = true;
+					break;
+				}
+			}
+			if(!Duplicate)
+				m_vEntries.push_back(Entry);
 		}
 	}
 }
@@ -373,9 +445,9 @@ void CWarList::Save() const
 	{
 		char aLine[512];
 		const char *pType = (Entry.m_Type >= 0 && Entry.m_Type < (int)m_vTypes.size()) ? m_vTypes[Entry.m_Type].m_aName : "enemy";
-		str_format(aLine, sizeof(aLine), "war %s %s %s %s\n", pType,
-			Entry.m_aName[0] != '\0' ? Entry.m_aName : "-",
-			Entry.m_aClan[0] != '\0' ? Entry.m_aClan : "-",
+		str_format(aLine, sizeof(aLine), "war \"%s\" \"%s\" \"%s\" \"%s\"\n", pType,
+			Entry.m_aName,
+			Entry.m_aClan,
 			Entry.m_aReason);
 		io_write(File, aLine, str_length(aLine));
 	}

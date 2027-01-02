@@ -41,8 +41,6 @@
 #include "components/debughud.h"
 #include "components/effects.h"
 #include "components/emoticon.h"
-#include "components/edgehelper.h" // DOClient
-#include "components/spectateyou.h" // DOClient
 #include "components/flow.h"
 #include "components/freezebars.h"
 #include "components/ghost.h"
@@ -64,6 +62,8 @@
 #include "components/players.h"
 #include "components/race_demo.h"
 #include "components/scoreboard.h"
+#include "components/spectateyou.h"
+#include "components/edgehelper.h"
 #include "components/skins.h"
 #include "components/skins7.h"
 #include "components/sounds.h"
@@ -72,6 +72,13 @@
 #include "components/touch_controls.h"
 #include "components/voting.h"
 #include "components/warlist.h"
+#include "components/outlines.h"
+#include "components/trails.h"
+#include "components/rainbow.h"
+#include "components/chat_bubbles.h"
+#include "components/frozenhud.h"
+#include "components/shared_gunpacks.h"
+#include "components/dobinds.h"
 
 #include <memory>
 #include <vector>
@@ -175,13 +182,20 @@ public:
 	CControls m_Controls;
 	CEffects m_Effects;
 	CScoreboard m_Scoreboard;
+	CSpectateYou m_SpectateYou;
+	CEdgeHelper m_EdgeHelper;
 	CWarList m_WarList;
 	CGradient m_Gradient;
+	COutlines m_Outlines;
+	CTrails m_Trails;
+	CRainbow m_Rainbow;
+	CChatBubbles m_ChatBubbles;
+	CFrozenHud m_FrozenHud;
+	CSharedGunpacks m_SharedGunpacks;
+	CDoBinds m_DoBinds;
 	CStatboard m_Statboard;
 	CSounds m_Sounds;
 	CEmoticon m_Emoticon;
-	CSpectateYou m_SpectateYou; // DOClient
-	CEdgeHelper m_EdgeHelper; // DOClient
 	CDamageInd m_DamageInd;
 	CTouchControls m_TouchControls;
 	CVoting m_Voting;

@@ -149,9 +149,13 @@ void CGameClient::OnConsoleInit()
 					      &m_Particles.m_RenderTrailExtra,
 					      &m_Items,
 					      &m_Ghost,
+					      &m_Rainbow,
+					      &m_Trails,
 					      &m_Players,
+					      &m_Outlines,
 					      &m_MapLayersForeground,
 					      &m_Particles.m_RenderExplosions,
+					      &m_ChatBubbles,
 					      &m_NamePlates,
 					      &m_Particles.m_RenderExtra,
 					      &m_Particles.m_RenderGeneral,
@@ -160,8 +164,6 @@ void CGameClient::OnConsoleInit()
 					      &m_Hud,
 					      &m_Spectator,
 					      &m_Emoticon,
-					      &m_SpectateYou, // DOClient
-					      &m_EdgeHelper, // DOClient
 					      &m_InfoMessages,
 					      &m_Chat,
 					      &m_Broadcast,
@@ -169,6 +171,11 @@ void CGameClient::OnConsoleInit()
 					      &m_DebugHud,
 					      &m_TouchControls,
 					      &m_Scoreboard,
+					      &m_SpectateYou,
+					      &m_EdgeHelper,
+					      &m_FrozenHud,
+					      &m_SharedGunpacks,
+					      &m_DoBinds,
 					      &m_WarList,
 					      &m_Gradient,
 					      &m_Statboard,
@@ -462,6 +469,48 @@ void CGameClient::OnInit()
 
 void CGameClient::OnUpdate()
 {
+#ifdef CONF_FAKEPING
+	// fake ping: apply artificial network delay when the setting changes
+	{
+		static int s_LastFakePing = -1;
+		static int64_t s_LastFixedAdjust = 0;
+		// fixed mode: regulate the artificial delay so the ping reported by the server
+		// stays at the chosen value instead of jumping around
+		if(g_Config.m_EcFakePingEnabled && g_Config.m_EcFakePingFixed)
+		{
+			const int64_t Now = time_get();
+			const int LocalId = m_Snap.m_LocalClientId;
+			if(LocalId >= 0 && m_Snap.m_apPlayerInfos[LocalId] != nullptr && Now - s_LastFixedAdjust > time_freq() / 2)
+			{
+				s_LastFixedAdjust = Now;
+				const int Latency = m_Snap.m_apPlayerInfos[LocalId]->m_Latency;
+				const int Target = g_Config.m_EcFakePingTarget;
+				if(Latency > 0)
+				{
+					int Delay = g_Config.m_EcFakePing + (Target - Latency);
+					Delay = std::clamp(Delay, 0, 1000);
+					if(abs(Delay - g_Config.m_EcFakePing) >= 2)
+					{
+						g_Config.m_EcFakePing = Delay;
+						Client()->SetFakePing(Delay);
+						s_LastFakePing = Delay;
+					}
+				}
+			}
+		}
+		else
+		{
+			const int FakePing = g_Config.m_EcFakePingEnabled ? g_Config.m_EcFakePing : 0;
+			if(s_LastFakePing != FakePing)
+			{
+				s_LastFakePing = FakePing;
+				Client()->SetFakePing(s_LastFakePing);
+			}
+		}
+	}
+
+#endif
+
 	HandleLanguageChanged();
 
 	UpdateClientTypesBestClient();
@@ -876,8 +925,8 @@ void CGameClient::OnRender()
 					m_aClients[m_aLocalIds[0]].m_Country != g_Config.m_PlayerCountry ||
 					str_comp(m_aClients[m_aLocalIds[0]].m_aSkinName, g_Config.m_ClPlayerSkin) ||
 					m_aClients[m_aLocalIds[0]].m_UseCustomColor != g_Config.m_ClPlayerUseCustomColor ||
-					m_aClients[m_aLocalIds[0]].m_ColorBody != (int)g_Config.m_ClPlayerColorBody ||
-					m_aClients[m_aLocalIds[0]].m_ColorFeet != (int)g_Config.m_ClPlayerColorFeet)
+					(m_aClients[m_aLocalIds[0]].m_ColorBody & 0x00FFFFFF) != (int)(g_Config.m_ClPlayerColorBody & 0x00FFFFFF) || // src_do
+					(m_aClients[m_aLocalIds[0]].m_ColorFeet & 0x00FFFFFC) != (int)(g_Config.m_ClPlayerColorFeet & 0x00FFFFFC)) // src_do
 					SendInfo(false);
 				else
 					m_aCheckInfo[0] = -1;
@@ -908,8 +957,8 @@ void CGameClient::OnRender()
 						m_aClients[m_aLocalIds[1]].m_Country != g_Config.m_ClDummyCountry ||
 						str_comp(m_aClients[m_aLocalIds[1]].m_aSkinName, g_Config.m_ClDummySkin) ||
 						m_aClients[m_aLocalIds[1]].m_UseCustomColor != g_Config.m_ClDummyUseCustomColor ||
-						m_aClients[m_aLocalIds[1]].m_ColorBody != (int)g_Config.m_ClDummyColorBody ||
-						m_aClients[m_aLocalIds[1]].m_ColorFeet != (int)g_Config.m_ClDummyColorFeet)
+						(m_aClients[m_aLocalIds[1]].m_ColorBody & 0x00FFFFFF) != (int)(g_Config.m_ClDummyColorBody & 0x00FFFFFF) || // src_do
+						(m_aClients[m_aLocalIds[1]].m_ColorFeet & 0x00FFFFFC) != (int)(g_Config.m_ClDummyColorFeet & 0x00FFFFFC)) // src_do
 						SendDummyInfo(false);
 					else
 						m_aCheckInfo[1] = -1;
@@ -1474,6 +1523,8 @@ void CGameClient::SwapTimerOnMessage(int MsgId, void *pRawMsg, bool Dummy)
 			const char *pNameStart = pCanceledOwn + str_length("You have canceled swap with ");
 			char aName[MAX_NAME_LENGTH];
 			str_truncate(aName, sizeof(aName), pNameStart, str_length(pNameStart));
+			while(str_length(aName) > 0 && (aName[str_length(aName) - 1] == '.' || aName[str_length(aName) - 1] == ' '))
+				aName[str_length(aName) - 1] = '\0';
 			SwapTimerRemove(LocalId, SwapTimerFindClientId(aName));
 			return;
 		}
@@ -1486,6 +1537,10 @@ void CGameClient::SwapTimerOnMessage(int MsgId, void *pRawMsg, bool Dummy)
 			str_truncate(aName, sizeof(aName), pMsg->m_pMessage, pSwapped - pMsg->m_pMessage);
 			char aName2[MAX_NAME_LENGTH];
 			str_truncate(aName2, sizeof(aName2), pNameStart, str_length(pNameStart));
+			// the server ends the sentence with a dot, which is not part of the name
+			size_t NameLen = str_length(aName2);
+			while(NameLen > 0 && (aName2[NameLen - 1] == '.' || aName2[NameLen - 1] == ' ' || aName2[NameLen - 1] == '!'))
+				aName2[--NameLen] = '\0';
 			SwapTimerRemoveSwapped(SwapTimerFindClientId(aName), SwapTimerFindClientId(aName2));
 		}
 	}
@@ -3590,7 +3645,7 @@ void CGameClient::SendInfo(bool Start)
 		Msg.m_pSkin = g_Config.m_ClPlayerSkin;
 		Msg.m_UseCustomColor = g_Config.m_ClPlayerUseCustomColor;
 		Msg.m_ColorBody = g_Config.m_ClPlayerColorBody | (DOCLIENT_CLIENT_TAG << 24);
-		Msg.m_ColorFeet = g_Config.m_ClPlayerColorFeet;
+		Msg.m_ColorFeet = (g_Config.m_ClPlayerColorFeet & ~0x3u) | (m_SharedGunpacks.LocalRevision() & 0x3u); // src_do
 		CMsgPacker Packer(&Msg);
 		Msg.Pack(&Packer);
 		Client()->SendMsg(IClient::CONN_MAIN, &Packer, MSGFLAG_VITAL | MSGFLAG_FLUSH);
@@ -3605,7 +3660,7 @@ void CGameClient::SendInfo(bool Start)
 		Msg.m_pSkin = g_Config.m_ClPlayerSkin;
 		Msg.m_UseCustomColor = g_Config.m_ClPlayerUseCustomColor;
 		Msg.m_ColorBody = g_Config.m_ClPlayerColorBody | (DOCLIENT_CLIENT_TAG << 24);
-		Msg.m_ColorFeet = g_Config.m_ClPlayerColorFeet;
+		Msg.m_ColorFeet = (g_Config.m_ClPlayerColorFeet & ~0x3u) | (m_SharedGunpacks.LocalRevision() & 0x3u); // src_do
 		CMsgPacker Packer(&Msg);
 		Msg.Pack(&Packer);
 		Client()->SendMsg(IClient::CONN_MAIN, &Packer, MSGFLAG_VITAL);
@@ -3632,7 +3687,7 @@ void CGameClient::SendDummyInfo(bool Start)
 		Msg.m_pSkin = g_Config.m_ClDummySkin;
 		Msg.m_UseCustomColor = g_Config.m_ClDummyUseCustomColor;
 		Msg.m_ColorBody = g_Config.m_ClDummyColorBody | (DOCLIENT_CLIENT_TAG << 24);
-		Msg.m_ColorFeet = g_Config.m_ClDummyColorFeet;
+		Msg.m_ColorFeet = (g_Config.m_ClDummyColorFeet & ~0x3u) | (m_SharedGunpacks.LocalRevision() & 0x3u); // src_do
 		CMsgPacker Packer(&Msg);
 		Msg.Pack(&Packer);
 		Client()->SendMsg(IClient::CONN_DUMMY, &Packer, MSGFLAG_VITAL);
@@ -3647,7 +3702,7 @@ void CGameClient::SendDummyInfo(bool Start)
 		Msg.m_pSkin = g_Config.m_ClDummySkin;
 		Msg.m_UseCustomColor = g_Config.m_ClDummyUseCustomColor;
 		Msg.m_ColorBody = g_Config.m_ClDummyColorBody | (DOCLIENT_CLIENT_TAG << 24);
-		Msg.m_ColorFeet = g_Config.m_ClDummyColorFeet;
+		Msg.m_ColorFeet = (g_Config.m_ClDummyColorFeet & ~0x3u) | (m_SharedGunpacks.LocalRevision() & 0x3u); // src_do
 		CMsgPacker Packer(&Msg);
 		Msg.Pack(&Packer);
 		Client()->SendMsg(IClient::CONN_DUMMY, &Packer, MSGFLAG_VITAL);
@@ -4225,11 +4280,11 @@ void CGameClient::HandlePredictedEvents(const int Tick)
 			}
 			else if(EventsIterator->m_EventId == NETEVENTTYPE_EXPLOSION)
 			{
-				m_Effects.Explosion(EventsIterator->m_Pos, Alpha);
+				m_Effects.Explosion(EventsIterator->m_Pos, Alpha, EventsIterator->m_OwnerId); // src_do
 			}
 			else if(EventsIterator->m_EventId == NETEVENTTYPE_HAMMERHIT)
 			{
-				m_Effects.HammerHit(EventsIterator->m_Pos, Alpha, Volume);
+				m_Effects.HammerHit(EventsIterator->m_Pos, Alpha, Volume, EventsIterator->m_OwnerId); // src_do
 			}
 			else if(EventsIterator->m_EventId == NETEVENTTYPE_DAMAGEIND)
 			{

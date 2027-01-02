@@ -64,8 +64,8 @@ void CMenus::RenderSettings(CUIRect MainView)
 		SETTINGS_CONTROLS,
 		SETTINGS_GRAPHICS,
 		SETTINGS_SOUND,
-		SETTINGS_DOCLIENT,
 		SETTINGS_DDNET,
+		SETTINGS_DOCLIENT,
 		SETTINGS_ASSETS,
 		SETTINGS_CREDITS};
 	static CButtonContainer s_aTabButtons[SETTINGS_LENGTH];
@@ -394,6 +394,14 @@ void CMenus::RenderSettings(CUIRect MainView)
 				RenderPage(ViewBottom);
 				Ui()->ClipDisable();
 			}
+		}
+		else if(g_Config.m_UiSettingsPage == SETTINGS_DOCLIENT)
+		{
+			// DOClient: the whole page drops in from above only (no sideways slide),
+			// matching the subtab buttons drop on entry.
+			CUIRect View = MainView;
+			View.y -= (1.0f - Eased) * MainView.h;
+			RenderPage(View);
 		}
 		else
 		{

@@ -197,6 +197,7 @@ public:
 	}
 };
 
+
 static IGraphics::CTextureHandle NamePlateTagTexture(IGraphics *pGraphics, const char *pTag)
 {
 	static IGraphics::CTextureHandle s_DoTagTexture;
@@ -252,11 +253,12 @@ public:
 		m_Visible = Data.m_ShowClientTag && Data.m_aClientTag[0] != '\0';
 		if(!m_Visible)
 			return;
-		if(m_FontSize != Data.m_FontSize || str_comp(m_aTag, Data.m_aClientTag) != 0)
+		if(m_FontSize != Data.m_FontSize)
 		{
 			m_FontSize = Data.m_FontSize;
-			m_Size = vec2(Data.m_FontSize, Data.m_FontSize);
-			m_Padding = vec2(3.0f, Data.m_FontSize / 2.0f);
+			const float TagSize = Data.m_FontSize * 0.85f;
+			m_Size = vec2(TagSize, TagSize);
+			m_Padding = vec2(4.0f, std::max(0.0f, (Data.m_FontSize - TagSize) / 2.0f));
 		}
 		if(str_comp(m_aTag, Data.m_aClientTag) != 0)
 		{
@@ -881,9 +883,11 @@ void CNamePlates::RenderNamePlatePreview(vec2 Position, int Dummy)
 
 	Data.m_ShowClan = Data.m_ShowName && g_Config.m_ClNamePlatesClan;
 	Data.m_ShowClientTag = g_Config.m_EcClientTypesNamePlates;
-	const int LocalId = GameClient()->m_aLocalIds[Dummy];
-	if(LocalId >= 0)
-		str_copy(Data.m_aClientTag, GameClient()->m_aClients[LocalId].m_aClientTag);
+	{
+		const int LocalId = GameClient()->m_aLocalIds[Dummy];
+		if(LocalId >= 0)
+			str_copy(Data.m_aClientTag, GameClient()->m_aClients[LocalId].m_aClientTag);
+	}
 	const char *pClan = Dummy == 0 ? g_Config.m_PlayerClan : g_Config.m_ClDummyClan;
 	str_copy(Data.m_aClan, str_utf8_skip_whitespaces(pClan));
 	str_utf8_trim_right(Data.m_aClan);

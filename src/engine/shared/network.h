@@ -13,6 +13,8 @@
 #include <optional>
 #include <vector>
 
+#include <deque>
+
 class CHuffman;
 class CNetBan;
 class CPacker;
@@ -270,6 +272,18 @@ private:
 	char m_aErrorString[256];
 
 	CNetPacketConstruct m_Construct;
+#if defined(CONF_FAKEPING)
+	int m_FakePingMs = 0;
+	struct SDelayedPacket
+	{
+		CNetPacketConstruct m_Packet;
+		NETADDR m_Addr;
+		SECURITY_TOKEN m_Token;
+		bool m_Sixup;
+		int64_t m_SendAt;
+	};
+	std::deque<SDelayedPacket> m_DelayedPackets;
+#endif
 
 	NETADDR m_aConnectAddrs[16];
 	int m_NumConnectAddrs;
@@ -314,6 +328,10 @@ public:
 
 	int Update();
 	int Flush();
+#if defined(CONF_FAKEPING)
+	void SetFakePing(int Ms) { m_FakePingMs = Ms; }
+	void FlushDelayed();
+#endif
 
 	int Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr, SECURITY_TOKEN SecurityToken = NET_SECURITY_TOKEN_UNSUPPORTED, SECURITY_TOKEN ResponseToken = NET_SECURITY_TOKEN_UNSUPPORTED);
 	int QueueChunk(int Flags, int DataSize, const void *pData);
@@ -636,6 +654,10 @@ public:
 	// pumping
 	void Update();
 	int Flush();
+#if defined(CONF_FAKEPING)
+	void FlushDelayed();
+	void SetFakePing(int Ms);
+#endif
 
 	void ResetErrorString();
 

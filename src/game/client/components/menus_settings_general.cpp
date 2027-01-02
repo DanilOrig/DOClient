@@ -17,6 +17,75 @@ void CMenus::RenderSettingsGeneral(CUIRect MainView)
 {
 	char aBuf[128 + IO_MAX_PATH_LENGTH];
 	CUIRect Label, Button, Left, Right, Game, ClientSettings;
+
+	// language panel on the right side (language tab removed)
+	CUIRect LanguagePanel;
+	MainView.VSplitRight(300.0f, &MainView, &LanguagePanel);
+	LanguagePanel.HSplitTop(30.0f, &Label, &LanguagePanel);
+	Ui()->DoLabel(&Label, Localize("Language"), 20.0f, TEXTALIGN_ML);
+	LanguagePanel.HSplitTop(5.0f, nullptr, &LanguagePanel);
+	LanguagePanel.HSplitBottom(30.0f, &LanguagePanel, nullptr);
+	RenderLanguageSelection(LanguagePanel);
+	MainView.VSplitRight(20.0f, &MainView, nullptr);
+
+	// demo section (center column)
+	CUIRect DemoPanel;
+	MainView.VSplitRight(MainView.w * 0.42f, &MainView, &DemoPanel);
+	MainView.VSplitRight(20.0f, &MainView, nullptr);
+	{
+		DemoPanel.HSplitTop(30.0f, &Label, &DemoPanel);
+		Ui()->DoLabel(&Label, Localize("Demo"), 20.0f, TEXTALIGN_ML);
+		DemoPanel.HSplitTop(5.0f, nullptr, &DemoPanel);
+
+		// auto demo settings
+		{
+			DemoPanel.HSplitTop(20.0f, &Button, &DemoPanel);
+			if(DoButton_CheckBox(&g_Config.m_ClAutoDemoRecord, Localize("Automatically record demos"), g_Config.m_ClAutoDemoRecord, &Button))
+				g_Config.m_ClAutoDemoRecord ^= 1;
+
+			DemoPanel.HSplitTop(2 * 20.0f, &Button, &DemoPanel);
+			if(g_Config.m_ClAutoDemoRecord)
+				Ui()->DoScrollbarOption(&g_Config.m_ClAutoDemoMax, &g_Config.m_ClAutoDemoMax, &Button, Localize("Max demos"), 1, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_INFINITE | CUi::SCROLLBAR_OPTION_MULTILINE);
+
+			DemoPanel.HSplitTop(10.0f, nullptr, &DemoPanel);
+			DemoPanel.HSplitTop(20.0f, &Button, &DemoPanel);
+			if(DoButton_CheckBox(&g_Config.m_ClAutoScreenshot, Localize("Automatically take game over screenshot"), g_Config.m_ClAutoScreenshot, &Button))
+				g_Config.m_ClAutoScreenshot ^= 1;
+
+			DemoPanel.HSplitTop(2 * 20.0f, &Button, &DemoPanel);
+			if(g_Config.m_ClAutoScreenshot)
+				Ui()->DoScrollbarOption(&g_Config.m_ClAutoScreenshotMax, &g_Config.m_ClAutoScreenshotMax, &Button, Localize("Max Screenshots"), 1, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_INFINITE | CUi::SCROLLBAR_OPTION_MULTILINE);
+		}
+
+		// auto statboard screenshot
+		{
+			DemoPanel.HSplitTop(10.0f, nullptr, &DemoPanel);
+			DemoPanel.HSplitTop(20.0f, &Button, &DemoPanel);
+			if(DoButton_CheckBox(&g_Config.m_ClAutoStatboardScreenshot, Localize("Automatically take statboard screenshot"), g_Config.m_ClAutoStatboardScreenshot, &Button))
+			{
+				g_Config.m_ClAutoStatboardScreenshot ^= 1;
+			}
+
+			DemoPanel.HSplitTop(2 * 20.0f, &Button, &DemoPanel);
+			if(g_Config.m_ClAutoStatboardScreenshot)
+				Ui()->DoScrollbarOption(&g_Config.m_ClAutoStatboardScreenshotMax, &g_Config.m_ClAutoStatboardScreenshotMax, &Button, Localize("Max Screenshots"), 1, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_INFINITE | CUi::SCROLLBAR_OPTION_MULTILINE);
+		}
+
+		// auto statboard csv
+		{
+			DemoPanel.HSplitTop(10.0f, nullptr, &DemoPanel);
+			DemoPanel.HSplitTop(20.0f, &Button, &DemoPanel);
+			if(DoButton_CheckBox(&g_Config.m_ClAutoCSV, Localize("Automatically create statboard csv"), g_Config.m_ClAutoCSV, &Button))
+			{
+				g_Config.m_ClAutoCSV ^= 1;
+			}
+
+			DemoPanel.HSplitTop(2 * 20.0f, &Button, &DemoPanel);
+			if(g_Config.m_ClAutoCSV)
+				Ui()->DoScrollbarOption(&g_Config.m_ClAutoCSVMax, &g_Config.m_ClAutoCSVMax, &Button, Localize("Max CSVs"), 1, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_INFINITE | CUi::SCROLLBAR_OPTION_MULTILINE);
+	}
+	MainView.VSplitRight(20.0f, &MainView, nullptr);
+
 	MainView.HSplitTop(150.0f, &Game, &ClientSettings);
 
 	// game
@@ -81,7 +150,7 @@ void CMenus::RenderSettingsGeneral(CUIRect MainView)
 		ClientSettings.HSplitTop(30.0f, &Label, &ClientSettings);
 		Ui()->DoLabel(&Label, Localize("Client"), 20.0f, TEXTALIGN_ML);
 		ClientSettings.HSplitTop(5.0f, nullptr, &ClientSettings);
-		ClientSettings.VSplitMid(&Left, &Right, 20.0f);
+		Left = ClientSettings;
 
 		// skip main menu
 		Left.HSplitTop(20.0f, &Button, &Left);
@@ -146,54 +215,6 @@ void CMenus::RenderSettingsGeneral(CUIRect MainView)
 
 		Left.HSplitTop(20.0f, nullptr, &Left);
 		RenderThemeSelection(Left);
-
-		// auto demo settings
-		{
-			Right.HSplitTop(40.0f, nullptr, &Right);
-			Right.HSplitTop(20.0f, &Button, &Right);
-			if(DoButton_CheckBox(&g_Config.m_ClAutoDemoRecord, Localize("Automatically record demos"), g_Config.m_ClAutoDemoRecord, &Button))
-				g_Config.m_ClAutoDemoRecord ^= 1;
-
-			Right.HSplitTop(2 * 20.0f, &Button, &Right);
-			if(g_Config.m_ClAutoDemoRecord)
-				Ui()->DoScrollbarOption(&g_Config.m_ClAutoDemoMax, &g_Config.m_ClAutoDemoMax, &Button, Localize("Max demos"), 1, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_INFINITE | CUi::SCROLLBAR_OPTION_MULTILINE);
-
-			Right.HSplitTop(10.0f, nullptr, &Right);
-			Right.HSplitTop(20.0f, &Button, &Right);
-			if(DoButton_CheckBox(&g_Config.m_ClAutoScreenshot, Localize("Automatically take game over screenshot"), g_Config.m_ClAutoScreenshot, &Button))
-				g_Config.m_ClAutoScreenshot ^= 1;
-
-			Right.HSplitTop(2 * 20.0f, &Button, &Right);
-			if(g_Config.m_ClAutoScreenshot)
-				Ui()->DoScrollbarOption(&g_Config.m_ClAutoScreenshotMax, &g_Config.m_ClAutoScreenshotMax, &Button, Localize("Max Screenshots"), 1, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_INFINITE | CUi::SCROLLBAR_OPTION_MULTILINE);
-		}
-
-		// auto statboard screenshot
-		{
-			Right.HSplitTop(10.0f, nullptr, &Right);
-			Right.HSplitTop(20.0f, &Button, &Right);
-			if(DoButton_CheckBox(&g_Config.m_ClAutoStatboardScreenshot, Localize("Automatically take statboard screenshot"), g_Config.m_ClAutoStatboardScreenshot, &Button))
-			{
-				g_Config.m_ClAutoStatboardScreenshot ^= 1;
-			}
-
-			Right.HSplitTop(2 * 20.0f, &Button, &Right);
-			if(g_Config.m_ClAutoStatboardScreenshot)
-				Ui()->DoScrollbarOption(&g_Config.m_ClAutoStatboardScreenshotMax, &g_Config.m_ClAutoStatboardScreenshotMax, &Button, Localize("Max Screenshots"), 1, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_INFINITE | CUi::SCROLLBAR_OPTION_MULTILINE);
-		}
-
-		// auto statboard csv
-		{
-			Right.HSplitTop(10.0f, nullptr, &Right);
-			Right.HSplitTop(20.0f, &Button, &Right);
-			if(DoButton_CheckBox(&g_Config.m_ClAutoCSV, Localize("Automatically create statboard csv"), g_Config.m_ClAutoCSV, &Button))
-			{
-				g_Config.m_ClAutoCSV ^= 1;
-			}
-
-			Right.HSplitTop(2 * 20.0f, &Button, &Right);
-			if(g_Config.m_ClAutoCSV)
-				Ui()->DoScrollbarOption(&g_Config.m_ClAutoCSVMax, &g_Config.m_ClAutoCSVMax, &Button, Localize("Max CSVs"), 1, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_INFINITE | CUi::SCROLLBAR_OPTION_MULTILINE);
 		}
 	}
 }

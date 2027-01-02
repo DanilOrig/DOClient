@@ -87,14 +87,21 @@ void CMenus::RegisterDOClientCommands()
 	Console()->Register("ec_toggle_menu_animation", "", CFGFLAG_CLIENT, ConToggleConfig, &g_Config.m_EcMenuAnimation, "Toggle menu and tab animations");
 	Console()->Register("ec_toggle_emote_animation", "", CFGFLAG_CLIENT, ConToggleConfig, &g_Config.m_EcEmoteAnimation, "Toggle emote menu animation");
 	Console()->Register("ec_toggle_custom_communities", "", CFGFLAG_CLIENT, ConToggleCustomCommunities, GameClient(), "Toggle the custom communities list in the server browser");
+	Console()->Register("ec_toggle_tabbed_out_msg", "", CFGFLAG_CLIENT, ConToggleConfig, &g_Config.m_EcTabbedOutMsg, "Toggle auto reply when pinged while tabbed out");
+	Console()->Register("ec_toggle_reply_muted", "", CFGFLAG_CLIENT, ConToggleConfig, &g_Config.m_EcReplyMuted, "Toggle auto reply to muted players");
+	Console()->Register("ec_toggle_outline", "", CFGFLAG_CLIENT, ConToggleConfig, &g_Config.m_EcOutline, "Toggle map tile outlines");
+	Console()->Register("ec_toggle_tee_trail", "", CFGFLAG_CLIENT, ConToggleConfig, &g_Config.m_EcTeeTrail, "Toggle tee trails");
+	Console()->Register("ec_toggle_chat_bubbles", "", CFGFLAG_CLIENT, ConToggleConfig, &g_Config.m_EcChatBubbles, "Toggle chat bubbles above players");
+	Console()->Register("ec_toggle_frozen_tees_hud", "", CFGFLAG_CLIENT, ConToggleConfig, &g_Config.m_EcFrozenTeesHud, "Toggle frozen tee HUD");
+	Console()->Register("ec_toggle_rainbow_tees", "", CFGFLAG_CLIENT, ConToggleConfig, &g_Config.m_EcRainbowTees, "Toggle rainbow tee colors");
 }
 
 void CMenus::RenderDOClientSettings(CUIRect MainView)
 {
 	static CScrollRegion s_ScrollRegion;
 	CScrollRegionParams ScrollParams;
-	ScrollParams.m_ScrollbarThickness = 10.0f;
-	ScrollParams.m_ScrollbarMargin = 4.0f;
+	ScrollParams.m_ScrollbarThickness = 20.0f;
+	ScrollParams.m_ScrollbarMargin = 5.0f;
 	ScrollParams.m_ScrollUnit = 60.0f;
 	const CUIRect PageView = MainView;
 	s_ScrollRegion.Begin(&MainView, &ScrollParams);
@@ -104,33 +111,45 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 	MainView.VSplitMid(&LeftColumn, &RightColumn, 14.0f);
 
 	const int DummyRows = 6;
-	const int SwapRows = 3;
-	const int SpectatorRows = 3;
-	const int EdgeRows = 5;
+	const int SwapRows = 2;
 	const int ChatRows = 2;
+	int AutoReplyRows = 2; // tabbed-out toggle + muted toggle
+	if(g_Config.m_EcTabbedOutMsg)
+		AutoReplyRows += 1; // tabbed-out message edit box
+	if(g_Config.m_EcReplyMuted)
+		AutoReplyRows += 1; // muted message edit box
 	const int PerfRows = 2;
-	int InputRows = 2;
+	int InputRows = 3; // fast input, value slider, sub-tick aiming
 	if(g_Config.m_EcFastInput)
 	{
-		InputRows += 2;
+		InputRows += 1; // apply to other tees
 		if(!g_Config.m_ClSubTickAiming)
-			InputRows += 1;
+			InputRows += 1; // hook reprediction
 	}
-	const int ClientRows = 5;
+	int ClientRows = 6; // tags, name plate tags, BestClient, spectators, communities, credit
+	if(g_Config.m_EcShowSpectators)
+		ClientRows += 2; // names checkbox + offset slider
 	const int TranslateRows = 5;
 
 	// card height: top padding + heading + rows + bottom padding
 	auto CardHeight = [](int Rows) { return 42.0f + Rows * 20.0f; };
 
-	CUIRect DummyCard, SwapCard, ChatCard, PerfCard, InputCard, ClientCard, TranslateCard, SpectatorCard, EdgeCard;
+
+	CUIRect DummyCard, SwapCard, ChatCard, AutoReplyCard, PerfCard, PingCard, InputCard, ClientCard, TranslateCard, BindsCard;
 	LeftColumn.HSplitTop(CardHeight(DummyRows), &DummyCard, &LeftColumn);
 	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
 	LeftColumn.HSplitTop(CardHeight(SwapRows), &SwapCard, &LeftColumn);
 	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
-	LeftColumn.HSplitTop(CardHeight(SpectatorRows), &SpectatorCard, &LeftColumn);
-	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
 	LeftColumn.HSplitTop(CardHeight(ChatRows), &ChatCard, &LeftColumn);
 	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
+	LeftColumn.HSplitTop(CardHeight(AutoReplyRows), &AutoReplyCard, &LeftColumn);
+	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
+	LeftColumn.HSplitTop(CardHeight(PerfRows), &PerfCard, &LeftColumn);
+	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
+#if defined(CONF_FAKEPING)
+	LeftColumn.HSplitTop(CardHeight(3), &PingCard, &LeftColumn);
+	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
+#endif
 
 	RightColumn.HSplitTop(CardHeight(InputRows), &InputCard, &RightColumn);
 	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
@@ -138,10 +157,8 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
 	RightColumn.HSplitTop(CardHeight(TranslateRows), &TranslateCard, &RightColumn);
 	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
-	RightColumn.HSplitTop(CardHeight(PerfRows), &PerfCard, &RightColumn);
+	RightColumn.HSplitTop(CardHeight(19), &BindsCard, &RightColumn);
 	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
-	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
-	RightColumn.HSplitTop(CardHeight(EdgeRows), &EdgeCard, &RightColumn);
 
 	auto DrawCard = [&](const CUIRect &Card, const char *pTitle) {
 		Card.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f), IGraphics::CORNER_ALL, 10.0f);
@@ -184,19 +201,32 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 
 	Column = DrawCard(SwapCard, "Swap Time");
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSwapTimer, "Показывать таймер свапа", &g_Config.m_EcSwapTimer, &Column, 20.0f);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSwapTimerOnLeftSide, "Показывать слева", &g_Config.m_EcSwapTimerOnLeftSide, &Column, 20.0f);
-	CUIRect Slider;
-	Column.HSplitTop(20.0f, &Slider, &Column);
-	Ui()->DoScrollbarOption(&g_Config.m_EcSwapTimerPosY, &g_Config.m_EcSwapTimerPosY, &Slider, "Позиция по вертикали", 0, 100, &CUi::ms_LinearScrollbarScale, 0);
+	Ui()->DoLabel(&Column, "панель появляется внизу по центру", 9.0f, TEXTALIGN_ML);
+	CUIRect Slider; // reused by the cards below
 
-
-	Column = DrawCard(SpectatorCard, "Наблюдатели");
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcShowSpectators, "Показывать кто за мной наблюдает", &g_Config.m_EcShowSpectators, &Column, 20.0f);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSpectatorsShowNames, "Показывать ники наблюдателей", &g_Config.m_EcSpectatorsShowNames, &Column, 20.0f);
-	Ui()->DoLabel(&Column, "ники показываются под счётчиком HUD", 9.0f, TEXTALIGN_ML);
 	Column = DrawCard(ChatCard, "Чат");
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcChatMouseSelection, "Мышь и выделение в чате", &g_Config.m_EcChatMouseSelection, &Column, 20.0f);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcChatHistory, "История чата (колесо, PgUp/PgDn)", &g_Config.m_EcChatHistory, &Column, 20.0f);
+
+	Column = DrawCard(AutoReplyCard, "Автоответ");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcTabbedOutMsg, "Отвечать, когда свёрнут", &g_Config.m_EcTabbedOutMsg, &Column, 20.0f);
+	if(g_Config.m_EcTabbedOutMsg)
+	{
+		CUIRect AutoReplyEdit;
+		Column.HSplitTop(20.0f, &AutoReplyEdit, &Column);
+		static CLineInput s_AutoReplyInput(g_Config.m_EcAutoReplyMsg, sizeof(g_Config.m_EcAutoReplyMsg));
+		s_AutoReplyInput.SetEmptyText("I'm currently tabbed out");
+		Ui()->DoEditBox(&s_AutoReplyInput, &AutoReplyEdit, 14.0f);
+	}
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcReplyMuted, "Отвечать замьюченным", &g_Config.m_EcReplyMuted, &Column, 20.0f);
+	if(g_Config.m_EcReplyMuted)
+	{
+		CUIRect AutoReplyMutedEdit;
+		Column.HSplitTop(20.0f, &AutoReplyMutedEdit, &Column);
+		static CLineInput s_AutoReplyMutedInput(g_Config.m_EcAutoReplyMutedMsg, sizeof(g_Config.m_EcAutoReplyMutedMsg));
+		s_AutoReplyMutedInput.SetEmptyText("I can't see your messages, you're muted");
+		Ui()->DoEditBox(&s_AutoReplyMutedInput, &AutoReplyMutedEdit, 14.0f);
+	}
 
 	Column = DrawCard(PerfCard, "Производительность");
 	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcHighPriority, "Высокий приоритет процесса DDNet", &g_Config.m_EcHighPriority, &Column, 20.0f))
@@ -204,14 +234,31 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcDiscordLowPriority, "Понизить приоритет процесса Discord", &g_Config.m_EcDiscordLowPriority, &Column, 20.0f))
 		ApplyPerformanceSettings();
 
+
+#if defined(CONF_FAKEPING)
+	Column = DrawCard(PingCard, "Пинг");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcFakePingEnabled, "Включить фейк-пинг", &g_Config.m_EcFakePingEnabled, &Column, 20.0f);
+	CUIRect PingSlider;
+	Column.HSplitTop(20.0f, &PingSlider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcFakePing, &g_Config.m_EcFakePing, &PingSlider, "Пинг (мс):", 0, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcFakePingFixed, "Фиксированный пинг (как в табе)", &g_Config.m_EcFakePingFixed, &Column, 20.0f);
+	if(g_Config.m_EcFakePingFixed)
+	{
+		CUIRect TargetSlider;
+		Column.HSplitTop(20.0f, &TargetSlider, &Column);
+		Ui()->DoScrollbarOption(&g_Config.m_EcFakePingTarget, &g_Config.m_EcFakePingTarget, &TargetSlider, "Показывать (мс):", 0, 1000, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE);
+	}
+
+#endif
+
 	Column = DrawCard(InputCard, "Ввод");
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcFastInput, "Fast Input (уменьшает визуальную задержку)", &g_Config.m_EcFastInput, &Column, 20.0f);
 	Column.HSplitTop(20.0f, &Slider, &Column);
 	Ui()->DoScrollbarOption(&g_Config.m_EcFastInputAmount, &g_Config.m_EcFastInputAmount, &Slider, "Кол.:", 1, 40, &CUi::ms_LinearScrollbarScale, CUi::SCROLLBAR_OPTION_NOCLAMPVALUE);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClSubTickAiming, "Sub-Tick aiming", &g_Config.m_ClSubTickAiming, &Column, 20.0f);
 	if(g_Config.m_EcFastInput)
 	{
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcFastInputOthers, "Fast Input для остальных", &g_Config.m_EcFastInputOthers, &Column, 20.0f);
-		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_ClSubTickAiming, "Sub-Tick aiming", &g_Config.m_ClSubTickAiming, &Column, 20.0f);
 		if(!g_Config.m_ClSubTickAiming)
 			DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcFastInputRepredictHook, "Repredict при смене направления хука в середине тика (может лагать)", &g_Config.m_EcFastInputRepredictHook, &Column, 20.0f);
 	}
@@ -220,6 +267,14 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcClientTypes, "Показывать теги клиентов", &g_Config.m_EcClientTypes, &Column, 20.0f);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcClientTypesNamePlates, "Теги клиентов в нейм-плейтах", &g_Config.m_EcClientTypesNamePlates, &Column, 20.0f);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcClientTypesBestClient, "Определять BestClient по списку", &g_Config.m_EcClientTypesBestClient, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcShowSpectators, "Показывать кто за мной наблюдает", &g_Config.m_EcShowSpectators, &Column, 20.0f);
+	if(g_Config.m_EcShowSpectators)
+	{
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSpectatorsShowNames, "Показывать ники наблюдателей", &g_Config.m_EcSpectatorsShowNames, &Column, 20.0f);
+		CUIRect SpecSlider;
+		Column.HSplitTop(20.0f, &SpecSlider, &Column);
+		Ui()->DoScrollbarOption(&g_Config.m_EcSpectatorsOffsetY, &g_Config.m_EcSpectatorsOffsetY, &SpecSlider, "Отступ сверху:", 0, 400, &CUi::ms_LinearScrollbarScale, 0);
+	}
 	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcCustomCommunities, "Сообщества BestClient", &g_Config.m_EcCustomCommunities, &Column, 20.0f))
 		ServerBrowser()->ReloadCommunities();
 	{
@@ -268,38 +323,74 @@ void CMenus::RenderDOClientSettings(CUIRect MainView)
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcChatTranslateApostrophes, "Убрать апострофы", &g_Config.m_EcChatTranslateApostrophes, &Column, 20.0f);
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcChatTranslateShowOriginal, "Показывать оригинал снизу", &g_Config.m_EcChatTranslateShowOriginal, &Column, 20.0f);
 
-
-	Column = DrawCard(EdgeCard, "Edge Info");
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcEdgeInfoCords, "Показывать координаты у края", &g_Config.m_EcEdgeInfoCords, &Column, 20.0f);
-	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcEdgeInfoJump, "Показывать информацию о прыжке", &g_Config.m_EcEdgeInfoJump, &Column, 20.0f);
+	// ***** Binds card (src_do) ***** //
+	Column = DrawCard(BindsCard, "Бинды");
 	{
-		static CButtonContainer s_EdgeInfoButton;
-		static CButtonContainer s_EdgeInfoClearButton;
-		static const char *s_pEdgeInfoCommand = "ec_toggle_edge_info";
-
-		int BoundKey = KEY_UNKNOWN;
-		for(int Key = KEY_FIRST; Key < KEY_LAST; Key++)
-		{
-			const char *pBind = GameClient()->m_Binds.Get(Key, KeyModifier::NONE);
-			if(pBind != nullptr && str_comp(pBind, s_pEdgeInfoCommand) == 0)
+		auto DrawBindRow = [&](const char *pLabel, const char *pCmd, CButtonContainer *pBindBtn, CButtonContainer *pClearBtn) {
+			CUIRect Row, LabelRect, KeyRect;
+			Column.HSplitTop(20.0f, &Row, &Column);
+			Row.VSplitMid(&LabelRect, &KeyRect, 8.0f);
+			Ui()->DoLabel(&LabelRect, pLabel, 13.0f, TEXTALIGN_ML);
+			int BoundKey = KEY_UNKNOWN;
+			for(int Key = 0; Key < KEY_LAST; ++Key)
 			{
-				BoundKey = Key;
-				break;
+				if(str_comp(GameClient()->m_Binds.Get(CBindSlot(Key, KeyModifier::NONE)), pCmd) == 0)
+				{
+					BoundKey = Key;
+					break;
+				}
 			}
-		}
+			const CKeyBinder::CKeyReaderResult Result = GameClient()->m_KeyBinder.DoKeyReader(pBindBtn, pClearBtn, &KeyRect, CBindSlot(BoundKey, KeyModifier::NONE), false);
+			if(!Result.m_Aborted && Result.m_Bind.m_Key != BoundKey)
+			{
+				if(Result.m_Bind.m_Key == KEY_UNKNOWN)
+				{
+					if(BoundKey != KEY_UNKNOWN)
+						GameClient()->m_Binds.Bind(BoundKey, "");
+				}
+				else
+				{
+					GameClient()->m_Binds.Bind(Result.m_Bind.m_Key, pCmd);
+				}
+			}
+		}; // src_do
 
-		CUIRect BindRow;
-		Column.HSplitTop(20.0f, &BindRow, &Column);
-		const CKeyBinder::CKeyReaderResult Result = GameClient()->m_KeyBinder.DoKeyReader(&s_EdgeInfoButton, &s_EdgeInfoClearButton, &BindRow, CBindSlot(BoundKey, KeyModifier::NONE), false);
-		if(!Result.m_Aborted && Result.m_Bind.m_Key != KEY_UNKNOWN && Result.m_Bind.m_Key != BoundKey)
-			GameClient()->m_Binds.Bind(Result.m_Bind.m_Key, s_pEdgeInfoCommand);
+		auto DrawSubHeader = [&](const char *pTitle) {
+			CUIRect HeaderRect;
+			Column.HSplitTop(18.0f, &HeaderRect, &Column);
+			HeaderRect.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.07f), IGraphics::CORNER_ALL, 4.0f);
+			Ui()->DoLabel(&HeaderRect, pTitle, 11.0f, TEXTALIGN_MC);
+			Column.HSplitTop(2.0f, nullptr, &Column);
+		}; // src_do
+
+		static CButtonContainer s_aBindBtns[8];
+		static CButtonContainer s_aClearBtns[8];
+
+		DrawSubHeader("Флай и дамми");
+		DrawBindRow("Вкл/Выкл Дипфлай", "ec_toggle_deepfly", &s_aBindBtns[0], &s_aClearBtns[0]);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcDeepflyOnRmb, "Дипфлай на ПКМ", &g_Config.m_EcDeepflyOnRmb, &Column, 20.0f);
+		DrawBindRow("Псевдо флай", "+ec_pseudofly", &s_aBindBtns[1], &s_aClearBtns[1]);
+
+		DrawSubHeader("Прицел 45°");
+		DrawBindRow("Вкл/Выкл 45 градусов", "ec_toggle_45_degrees", &s_aBindBtns[2], &s_aClearBtns[2]);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_Ec45Degrees, "Активно: 45 градусов", &g_Config.m_Ec45Degrees, &Column, 20.0f);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_Ec45DegreesEcho, "Echo 45 градусов", &g_Config.m_Ec45DegreesEcho, &Column, 20.0f);
+
+		DrawSubHeader("Чувствительность мыши");
+		DrawBindRow("Маленькая сенса", "ec_toggle_small_sens", &s_aBindBtns[3], &s_aClearBtns[3]);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSmallSens, "Активно: маленькая сенса", &g_Config.m_EcSmallSens, &Column, 20.0f);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSmallSensEcho, "Echo маленькой сенсы", &g_Config.m_EcSmallSensEcho, &Column, 20.0f);
+		Column.HSplitTop(20.0f, &Slider, &Column);
+		Ui()->DoScrollbarOption(&g_Config.m_EcSmallSensFactor, &g_Config.m_EcSmallSensFactor, &Slider, "Множитель (%)", 5, 100, &CUi::ms_LinearScrollbarScale, 0);
+
+		DrawSubHeader("Поиск на карте");
+		DrawBindRow("Найти телепорт", "ec_find_teleport", &s_aBindBtns[4], &s_aClearBtns[4]);
+		DrawBindRow("Найти финиш", "ec_find_finish", &s_aBindBtns[5], &s_aClearBtns[5]);
+
+		DrawSubHeader("Прыжки");
+		DrawBindRow("Прыжок влево", "+ec_jump_left", &s_aBindBtns[6], &s_aClearBtns[6]);
+		DrawBindRow("Прыжок вправо", "+ec_jump_right", &s_aBindBtns[7], &s_aClearBtns[7]);
 	}
-	{
-		CUIRect SliderX;
-		Column.HSplitTop(20.0f, &SliderX, &Column);
-		Ui()->DoScrollbarOption(&g_Config.m_EcEdgeInfoPosX, &g_Config.m_EcEdgeInfoPosX, &SliderX, "Позиция по горизонтали:", 0, 100, &CUi::ms_LinearScrollbarScale, 0);
-	}
-	Ui()->DoLabel(&Column, "биндится на ec_toggle_edge_info", 9.0f, TEXTALIGN_ML);
 
 	const float UsedHeight = std::max(PageView.h - LeftColumn.h, PageView.h - RightColumn.h);
 	CUIRect ContentRect = {PageView.x, ContentTop, PageView.w, UsedHeight};
@@ -311,8 +402,8 @@ void CMenus::RenderDOClientVisual(CUIRect MainView)
 {
 	static CScrollRegion s_ScrollRegion;
 	CScrollRegionParams ScrollParams;
-	ScrollParams.m_ScrollbarThickness = 10.0f;
-	ScrollParams.m_ScrollbarMargin = 4.0f;
+	ScrollParams.m_ScrollbarThickness = 20.0f;
+	ScrollParams.m_ScrollbarMargin = 5.0f;
 	ScrollParams.m_ScrollUnit = 60.0f;
 	const CUIRect PageView = MainView;
 	s_ScrollRegion.Begin(&MainView, &ScrollParams);
@@ -323,14 +414,38 @@ void CMenus::RenderDOClientVisual(CUIRect MainView)
 
 	auto CardHeight = [](int Rows) { return 42.0f + Rows * 20.0f; };
 
-	CUIRect AnimCard, LaserCard, VisualCard, GradientCard;
+	// row counts for the cards added below (must match drawing)
+	int OutlineRows = 1;
+	{
+		const bool aOutlineEnabled[5] = {g_Config.m_EcOutlineFreeze != 0, g_Config.m_EcOutlineUnfreeze != 0, g_Config.m_EcOutlineSolid != 0, g_Config.m_EcOutlineTele != 0, g_Config.m_EcOutlineKill != 0};
+		for(int i = 0; i < 5; i++)
+			OutlineRows += 1 + (aOutlineEnabled[i] ? 2 : 0);
+	}
+	int FrozenRows = 8;
+	if(g_Config.m_EcLastNotify)
+		FrozenRows += 2;
+	CUIRect AnimCard, LaserCard, OutlineCard, RainbowCard, VisualCard, EdgeCard, GradientCard, TrailCard, BubbleCard, FrozenCard, SharedGunpacksCard;
 	LeftColumn.HSplitTop(CardHeight(4), &AnimCard, &LeftColumn);
 	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
 	LeftColumn.HSplitTop(CardHeight(2) + 108.0f, &LaserCard, &LeftColumn);
+	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
+	LeftColumn.HSplitTop(CardHeight(OutlineRows), &OutlineCard, &LeftColumn);
+	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
+	LeftColumn.HSplitTop(CardHeight(6), &RainbowCard, &LeftColumn);
+	LeftColumn.HSplitTop(12.0f, nullptr, &LeftColumn);
+	LeftColumn.HSplitTop(CardHeight(8), &GradientCard, &LeftColumn);
 
 	RightColumn.HSplitTop(CardHeight(1), &VisualCard, &RightColumn);
 	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
-	RightColumn.HSplitTop(CardHeight(8), &GradientCard, &RightColumn);
+	RightColumn.HSplitTop(CardHeight(6), &EdgeCard, &RightColumn);
+	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
+	RightColumn.HSplitTop(CardHeight(9), &TrailCard, &RightColumn);
+	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
+	RightColumn.HSplitTop(CardHeight(5), &BubbleCard, &RightColumn);
+	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
+	RightColumn.HSplitTop(CardHeight(FrozenRows), &FrozenCard, &RightColumn);
+	RightColumn.HSplitTop(12.0f, nullptr, &RightColumn);
+	RightColumn.HSplitTop(CardHeight(10), &SharedGunpacksCard, &RightColumn);
 
 	auto DrawCard = [&](const CUIRect &Card, const char *pTitle) {
 		Card.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.30f), IGraphics::CORNER_ALL, 10.0f);
@@ -368,8 +483,93 @@ void CMenus::RenderDOClientVisual(CUIRect MainView)
 		DoLaserPreview(&PreviewShotgun, ColorHSLA(g_Config.m_ClLaserShotgunOutlineColor), ColorHSLA(g_Config.m_ClLaserShotgunInnerColor), LASERTYPE_SHOTGUN);
 	}
 
+	Column = DrawCard(OutlineCard, "Обводка тайлов");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcOutline, "Включить обводку", &g_Config.m_EcOutline, &Column, 20.0f);
+	{
+		struct SOutlineType
+		{
+			const char *m_pLabel;
+			int *m_pEnable;
+			int *m_pWidth;
+			unsigned int *m_pColor;
+		};
+		const SOutlineType aOutlineTypes[5] = {
+			{"Заморозка", &g_Config.m_EcOutlineFreeze, &g_Config.m_EcOutlineWidthFreeze, &g_Config.m_EcOutlineColorFreeze},
+			{"Разморозка", &g_Config.m_EcOutlineUnfreeze, &g_Config.m_EcOutlineWidthUnfreeze, &g_Config.m_EcOutlineColorUnfreeze},
+			{"Твёрдая", &g_Config.m_EcOutlineSolid, &g_Config.m_EcOutlineWidthSolid, &g_Config.m_EcOutlineColorSolid},
+			{"Телепорты", &g_Config.m_EcOutlineTele, &g_Config.m_EcOutlineWidthTele, &g_Config.m_EcOutlineColorTele},
+			{"Смерть", &g_Config.m_EcOutlineKill, &g_Config.m_EcOutlineWidthKill, &g_Config.m_EcOutlineColorKill}};
+		for(const SOutlineType &Type : aOutlineTypes)
+		{
+			DoButton_CheckBoxAutoVMarginAndSet(Type.m_pEnable, Type.m_pLabel, Type.m_pEnable, &Column, 20.0f);
+			if(*Type.m_pEnable)
+			{
+				CUIRect ColorRow, ColorSquare, ColorLabel;
+				Column.HSplitTop(20.0f, &ColorRow, &Column);
+				ColorRow.VSplitRight(24.0f, &ColorRow, &ColorSquare);
+				ColorSquare.Margin(2.0f, &ColorSquare);
+				Ui()->DoLabel(&ColorRow, "Цвет:", 14.0f, TEXTALIGN_ML);
+				DoButton_ColorPicker(&ColorSquare, Type.m_pColor, true);
+				CUIRect WidthSlider;
+				Column.HSplitTop(20.0f, &WidthSlider, &Column);
+				Ui()->DoScrollbarOption(Type.m_pWidth, Type.m_pWidth, &WidthSlider, "Ширина", 1, 16, &CUi::ms_LinearScrollbarScale, 0);
+			}
+		}
+	}
+
+	Column = DrawCard(RainbowCard, "Радуга");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcRainbowTees, "Радужные ти", &g_Config.m_EcRainbowTees, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcRainbowHook, "Радужный крюк", &g_Config.m_EcRainbowHook, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcRainbowWeapon, "Радужное оружие", &g_Config.m_EcRainbowWeapon, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcRainbowOthers, "Радуга для других игроков", &g_Config.m_EcRainbowOthers, &Column, 20.0f);
+	{
+		static CButtonContainer s_aRainbowModeButtons[4];
+		CUIRect ModeRow;
+		Column.HSplitTop(20.0f, &ModeRow, &Column);
+		const char *apModeNames[4] = {"Радуга", "Пульс", "Темнота", "Случайный"};
+		const float ModeWidth = ModeRow.w / 4.0f;
+		for(int Mode = 0; Mode < 4; Mode++)
+		{
+			CUIRect ModeButton;
+			ModeRow.VSplitLeft(ModeWidth, &ModeButton, &ModeRow);
+			if(DoButton_Menu(&s_aRainbowModeButtons[Mode], apModeNames[Mode], g_Config.m_EcRainbowMode == Mode + 1, &ModeButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
+				g_Config.m_EcRainbowMode = Mode + 1;
+		}
+	}
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcRainbowSpeed, &g_Config.m_EcRainbowSpeed, &Slider, "Скорость", 0, 200, &CUi::ms_LinearScrollbarScale, 0);
+
 	Column = DrawCard(VisualCard, "Визуал");
 	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcVisualRemoveHammerEffect, "Убрать эффект хаммера", &g_Config.m_EcVisualRemoveHammerEffect, &Column, 20.0f);
+
+	Column = DrawCard(EdgeCard, "Edge Info");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcEdgeInfoCords, "Показывать координаты у края", &g_Config.m_EcEdgeInfoCords, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcEdgeInfoJump, "Показывать информацию о прыжке", &g_Config.m_EcEdgeInfoJump, &Column, 20.0f);
+	{
+		static CButtonContainer s_EdgeInfoButton;
+		static CButtonContainer s_EdgeInfoClearButton;
+		static const char *s_pEdgeInfoCommand = "ec_toggle_edge_info";
+
+		int BoundKey = KEY_UNKNOWN;
+		for(int Key = KEY_FIRST; Key < KEY_LAST; Key++)
+		{
+			const char *pBind = GameClient()->m_Binds.Get(Key, KeyModifier::NONE);
+			if(pBind != nullptr && str_comp(pBind, s_pEdgeInfoCommand) == 0)
+			{
+				BoundKey = Key;
+				break;
+			}
+		}
+
+		CUIRect BindRow;
+		Column.HSplitTop(20.0f, &BindRow, &Column);
+		const CKeyBinder::CKeyReaderResult Result = GameClient()->m_KeyBinder.DoKeyReader(&s_EdgeInfoButton, &s_EdgeInfoClearButton, &BindRow, CBindSlot(BoundKey, KeyModifier::NONE), false);
+		if(!Result.m_Aborted && Result.m_Bind.m_Key != KEY_UNKNOWN && Result.m_Bind.m_Key != BoundKey)
+			GameClient()->m_Binds.Bind(Result.m_Bind.m_Key, s_pEdgeInfoCommand);
+	}
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcEdgeInfoPosX, &g_Config.m_EcEdgeInfoPosX, &Slider, "Позиция по горизонтали", 0, 100, &CUi::ms_LinearScrollbarScale, 0);
+	Ui()->DoLabel(&Column, "панель появляется внизу по центру", 9.0f, TEXTALIGN_ML);
 
 	Column = DrawCard(GradientCard, "Градиент");
 	if(DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcGradientEnabled, "Включить градиент", &g_Config.m_EcGradientEnabled, &Column, 20.0f))
@@ -412,6 +612,116 @@ void CMenus::RenderDOClientVisual(CUIRect MainView)
 		}
 	}
 
+		Column = DrawCard(TrailCard, "Трейл");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcTeeTrail, "Включить трейл", &g_Config.m_EcTeeTrail, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcTeeTrailOthers, "Трейл других игроков", &g_Config.m_EcTeeTrailOthers, &Column, 20.0f);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcTeeTrailWidth, &g_Config.m_EcTeeTrailWidth, &Slider, "Ширина (0 = линия)", 0, 20, &CUi::ms_LinearScrollbarScale, 0);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcTeeTrailLength, &g_Config.m_EcTeeTrailLength, &Slider, "Длина", 5, 200, &CUi::ms_LinearScrollbarScale, 0);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcTeeTrailAlpha, &g_Config.m_EcTeeTrailAlpha, &Slider, "Прозрачность", 1, 100, &CUi::ms_LinearScrollbarScale, 0);
+	{
+		CUIRect ColorRow, ColorSquare;
+		Column.HSplitTop(20.0f, &ColorRow, &Column);
+		ColorRow.VSplitRight(24.0f, &ColorRow, &ColorSquare);
+		ColorSquare.Margin(2.0f, &ColorSquare);
+		Ui()->DoLabel(&ColorRow, "Цвет:", 14.0f, TEXTALIGN_ML);
+		DoButton_ColorPicker(&ColorSquare, &g_Config.m_EcTeeTrailColor, false);
+	}
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcTeeTrailTaper, "Затухание ширины", &g_Config.m_EcTeeTrailTaper, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcTeeTrailFade, "Затухание прозрачности", &g_Config.m_EcTeeTrailFade, &Column, 20.0f);
+	{
+		static CButtonContainer s_aTrailColorModeButtons[4];
+		CUIRect ModeRow;
+		Column.HSplitTop(20.0f, &ModeRow, &Column);
+		const char *apModeNames[4] = {"Цвет", "Игрок", "Радуга", "Скорость"};
+		const float ModeWidth = ModeRow.w / 4.0f;
+		for(int Mode = 0; Mode < 4; Mode++)
+		{
+			CUIRect ModeButton;
+			ModeRow.VSplitLeft(ModeWidth, &ModeButton, &ModeRow);
+			if(DoButton_Menu(&s_aTrailColorModeButtons[Mode], apModeNames[Mode], g_Config.m_EcTeeTrailColorMode == Mode + 1, &ModeButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
+				g_Config.m_EcTeeTrailColorMode = Mode + 1;
+		}
+	}
+
+	Column = DrawCard(BubbleCard, "Пузыри чата");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcChatBubbles, "Пузыри над игроками", &g_Config.m_EcChatBubbles, &Column, 20.0f);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcChatBubbleSize, &g_Config.m_EcChatBubbleSize, &Slider, "Размер", 15, 30, &CUi::ms_LinearScrollbarScale, 0);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcChatBubbleShowTime, &g_Config.m_EcChatBubbleShowTime, &Slider, "Время показа", 200, 1000, &CUi::ms_LinearScrollbarScale, 0);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcChatBubbleFadeIn, &g_Config.m_EcChatBubbleFadeIn, &Slider, "Появление", 15, 100, &CUi::ms_LinearScrollbarScale, 0);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcChatBubbleFadeOut, &g_Config.m_EcChatBubbleFadeOut, &Slider, "Затухание", 15, 100, &CUi::ms_LinearScrollbarScale, 0);
+
+	Column = DrawCard(FrozenCard, "Замороженные");
+	{
+		static CButtonContainer s_aFrozenTextButtons[3];
+		CUIRect ModeRow;
+		Column.HSplitTop(20.0f, &ModeRow, &Column);
+		const char *apModeNames[3] = {"Выкл", "Живые", "Замороженные"};
+		const float ModeWidth = ModeRow.w / 3.0f;
+		for(int Mode = 0; Mode < 3; Mode++)
+		{
+			CUIRect ModeButton;
+			ModeRow.VSplitLeft(ModeWidth, &ModeButton, &ModeRow);
+			if(DoButton_Menu(&s_aFrozenTextButtons[Mode], apModeNames[Mode], g_Config.m_EcFrozenTeesText == Mode, &ModeButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
+				g_Config.m_EcFrozenTeesText = Mode;
+		}
+	}
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcFrozenTeesHud, "Панель замороженных ти", &g_Config.m_EcFrozenTeesHud, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcFrozenHudSkins, "Скины вместо ниндзя", &g_Config.m_EcFrozenHudSkins, &Column, 20.0f);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcFrozenTeesSize, &g_Config.m_EcFrozenTeesSize, &Slider, "Размер ти", 8, 20, &CUi::ms_LinearScrollbarScale, 0);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcFrozenMaxRows, &g_Config.m_EcFrozenMaxRows, &Slider, "Строк", 1, 6, &CUi::ms_LinearScrollbarScale, 0);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcFrozenTeesOnlyInTeam, "Только в команде", &g_Config.m_EcFrozenTeesOnlyInTeam, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcFrozenHudUseWarlist, "Фильтр по варлист-группам", &g_Config.m_EcFrozenHudUseWarlist, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcLastNotify, "Оповещать «последний живой»", &g_Config.m_EcLastNotify, &Column, 20.0f);
+	if(g_Config.m_EcLastNotify)
+	{
+		CUIRect NotifyEdit, NotifyColorRow, NotifyColorSquare;
+		Column.HSplitTop(20.0f, &NotifyEdit, &Column);
+		static CLineInput s_LastNotifyInput(g_Config.m_EcLastNotifyText, sizeof(g_Config.m_EcLastNotifyText));
+		Ui()->DoEditBox(&s_LastNotifyInput, &NotifyEdit, 14.0f);
+		Column.HSplitTop(20.0f, &NotifyColorRow, &Column);
+		NotifyColorRow.VSplitRight(24.0f, &NotifyColorRow, &NotifyColorSquare);
+		NotifyColorSquare.Margin(2.0f, &NotifyColorSquare);
+		Ui()->DoLabel(&NotifyColorRow, "Цвет:", 14.0f, TEXTALIGN_ML);
+		DoButton_ColorPicker(&NotifyColorSquare, &g_Config.m_EcLastNotifyColor, false);
+	}
+
+	Column = DrawCard(SharedGunpacksCard, "Общие ганпаки");
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSharedGunpacks, "Включить общие ганпаки", &g_Config.m_EcSharedGunpacks, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSharedGunpacksUpload, "Отправлять свой ганпак", &g_Config.m_EcSharedGunpacksUpload, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSharedGunpacksOthers, "Показывать чужие ганпаки", &g_Config.m_EcSharedGunpacksOthers, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSharedGunpacksHook, "Применять к хуку", &g_Config.m_EcSharedGunpacksHook, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSharedGunpacksEmoticons, "Показывать эмоции", &g_Config.m_EcSharedGunpacksEmoticons, &Column, 20.0f);
+	DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSharedGunpacksParticles, "Показывать частицы", &g_Config.m_EcSharedGunpacksParticles, &Column, 20.0f);
+	Column.HSplitTop(20.0f, &Slider, &Column);
+	Ui()->DoScrollbarOption(&g_Config.m_EcSharedGunpacksMaxCacheMb, &g_Config.m_EcSharedGunpacksMaxCacheMb, &Slider, "Кэш (МБ)", 8, 512, &CUi::ms_LinearScrollbarScale, 0);
+	{
+		CUIRect BtnRow, SyncBtn, ClearBtn;
+		Column.HSplitTop(20.0f, &BtnRow, &Column);
+		BtnRow.VSplitMid(&SyncBtn, &ClearBtn, 6.0f);
+		static CButtonContainer s_SyncBtn;
+		static CButtonContainer s_ClearBtn;
+		if(DoButton_Menu(&s_SyncBtn, "Синхронизировать", 0, &SyncBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
+			GameClient()->m_SharedGunpacks.ForceSync();
+		if(DoButton_Menu(&s_ClearBtn, "Очистить кэш", 0, &ClearBtn, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 4.0f, 0.0f, ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f)))
+			GameClient()->m_SharedGunpacks.ClearCache();
+	}
+	{
+		CUIRect StatusRow;
+		Column.HSplitTop(20.0f, &StatusRow, &Column);
+		char aStatus[128];
+		GameClient()->m_SharedGunpacks.StatusText(aStatus, sizeof(aStatus));
+		Ui()->DoLabel(&StatusRow, aStatus, 12.0f, TEXTALIGN_ML);
+	}
+
 	const float UsedHeight = std::max(PageView.h - LeftColumn.h, PageView.h - RightColumn.h);
 	CUIRect ContentRect = {PageView.x, ContentTop, PageView.w, UsedHeight};
 	s_ScrollRegion.AddRect(ContentRect);
@@ -425,21 +735,46 @@ void CMenus::RenderSettingsDOClient(CUIRect MainView)
 	CUIRect TabBar, Content;
 	MainView.HSplitTop(20.0f, &TabBar, &Content);
 	const float SubTabWidth = TabBar.w / 3.0f;
+	static int64_t s_SubTabAnimStart = 0;
 	static CButtonContainer s_aSubTabButtons[3];
 	const char *apSubTabNames[3] = {"Настройки", "Визуал", "Список войн"};
+	// DOClient: the subtab buttons drop in from above only when this
+	// settings tab is entered, not on every inner subtab switch.
+	static int64_t s_PageEnterTime = 0;
+	static int64_t s_LastCallTime = 0;
+	const int64_t Now = time();
+	if(s_LastCallTime == 0) // first entry after launch only; no replays afterwards
+	{
+		s_PageEnterTime = Now;
+		s_SubTabAnimStart = Now; // entry: replay the same full animation as on first entry
+	}
+	s_LastCallTime = Now;
+	const bool BtnAnimations = g_Config.m_EcUiAnimations && g_Config.m_EcMenuAnimation;
+	const float BtnAge = (Now - s_PageEnterTime) / (float)time_freq();
+	const float BtnProgress = std::clamp(BtnAge / 0.45f, 0.0f, 1.0f);
+	const float BtnInv = 1.0f - BtnProgress;
+	const float BtnEased = 1.0f - BtnInv * BtnInv * BtnInv;
+	const float BtnShift = (BtnAnimations && BtnAge < 0.45f) ? (1.0f - BtnEased) * 64.0f : 0.0f;
+	CUIRect BtnClip = TabBar;
+	BtnClip.y -= 64.0f;
+	BtnClip.h += 64.0f;
+	Ui()->ClipEnable(&BtnClip);
 	for(int Tab = 0; Tab < 3; Tab++)
 	{
 		CUIRect Button;
 		TabBar.VSplitLeft(SubTabWidth, &Button, &TabBar);
+		if(BtnShift > 0.0f)
+			Button.y -= BtnShift;
 		const int Corners = Tab == 0 ? IGraphics::CORNER_L : Tab == 2 ? IGraphics::CORNER_R : IGraphics::CORNER_NONE;
 		if(DoButton_MenuTab(&s_aSubTabButtons[Tab], apSubTabNames[Tab], s_SubTab == Tab, &Button, Corners, nullptr, nullptr, nullptr, nullptr, 4.0f))
 			s_SubTab = Tab;
 	}
 
+	Ui()->ClipDisable();
+
 	Content.HSplitTop(18.0f, nullptr, &Content);
 
-	static int s_LastSubTab = -1;
-	static int64_t s_SubTabAnimStart = 0;
+	static int s_LastSubTab = 0; // init to current subtab: no content slide on first entry, only the buttons drop
 	if(s_LastSubTab != s_SubTab)
 	{
 		s_LastSubTab = s_SubTab;
@@ -449,7 +784,7 @@ void CMenus::RenderSettingsDOClient(CUIRect MainView)
 	auto RenderSubTab = [&](const CUIRect &View) {
 		if(s_SubTab == 0)
 			RenderDOClientSettings(View);
-		else if(s_SubTab == 2)
+		else if(s_SubTab == 1)
 			RenderDOClientVisual(View);
 		else
 			RenderDOClientWarList(View);
@@ -465,69 +800,11 @@ void CMenus::RenderSettingsDOClient(CUIRect MainView)
 		const CUIRect Panel = Content;
 		Ui()->ClipEnable(&Panel);
 
-		if(s_SubTab == 1)
-		{
-			// warlist: three columns (left, center, right)
-			const float ShiftH = (1.0f - Eased) * Content.w;
-			const float ShiftV = (1.0f - Eased) * Content.h;
-			const float LeftW = Content.w * 0.40f;
-			const float CenterX = LeftW + 8.0f;
-			const float CenterW = Content.w * 0.33f;
-			const float RightX = CenterX + CenterW + 8.0f;
-
-			CUIRect ClipLeft = Content;
-			ClipLeft.w = LeftW;
-			ClipLeft.x -= ShiftH;
-			CUIRect ViewLeft = Content;
-			ViewLeft.x -= ShiftH;
-			Ui()->ClipEnable(&ClipLeft);
-			RenderSubTab(ViewLeft);
-			Ui()->ClipDisable();
-
-			CUIRect ClipCenter = Content;
-			ClipCenter.x += CenterX;
-			ClipCenter.w = CenterW;
-			ClipCenter.y -= ShiftV;
-			CUIRect ViewCenter = Content;
-			ViewCenter.y -= ShiftV;
-			Ui()->ClipEnable(&ClipCenter);
-			RenderSubTab(ViewCenter);
-			Ui()->ClipDisable();
-
-			CUIRect ClipRight = Content;
-			ClipRight.x += RightX + ShiftH;
-			ClipRight.w = Content.w - RightX;
-			CUIRect ViewRight = Content;
-			ViewRight.x += ShiftH;
-			Ui()->ClipEnable(&ClipRight);
-			RenderSubTab(ViewRight);
-			Ui()->ClipDisable();
-		}
-		else
-		{
-			// settings: the original two-half animation of the settings page
-			const float HalfWidth = Content.w * 0.5f;
-			const float Shift = (1.0f - Eased) * HalfWidth;
-
-			CUIRect ClipLeft = Content;
-			ClipLeft.w = HalfWidth;
-			ClipLeft.x -= Shift;
-			CUIRect ViewLeft = Content;
-			ViewLeft.x -= Shift;
-			Ui()->ClipEnable(&ClipLeft);
-			RenderSubTab(ViewLeft);
-			Ui()->ClipDisable();
-
-			CUIRect ClipRight = Content;
-			ClipRight.x += HalfWidth + Shift;
-			ClipRight.w = Content.w - HalfWidth;
-			CUIRect ViewRight = Content;
-			ViewRight.x += Shift;
-			Ui()->ClipEnable(&ClipRight);
-			RenderSubTab(ViewRight);
-			Ui()->ClipDisable();
-		}
-
+		// DOClient: every subtab content drops in from above into place.
+		const float ShiftV = (1.0f - Eased) * Content.h;
+		CUIRect View = Content;
+		View.y -= ShiftV;
+		RenderSubTab(View);
 		Ui()->ClipDisable();
 	}
 	else
@@ -681,9 +958,10 @@ void CMenus::RenderDOClientWarList(CUIRect MainView)
 		static CButtonContainer s_aGroupRows[16];
 		for(int i = 0; i < (int)pWarList->m_vTypes.size(); i++)
 		{
-			CUIRect Row, Label, Swatch, DeleteButton, ColorSquare;
+			CUIRect Row, Label, Swatch, DeleteButton, FrozenButton, ColorSquare;
 			Right.HSplitTop(22.0f, &Row, &Right);
 			Row.VSplitRight(20.0f, &Row, &DeleteButton);
+			Row.VSplitRight(24.0f, &Row, &FrozenButton);
 			Row.VSplitRight(26.0f, &Label, &Swatch);
 
 			if(Ui()->DoButtonLogic(&s_aGroupRows[i % 16], s_SelectedGroup == i, &Row, BUTTONFLAG_LEFT))
@@ -699,6 +977,19 @@ void CMenus::RenderDOClientWarList(CUIRect MainView)
 			ColorSquare = Swatch;
 			ColorSquare.Margin(2.0f, &ColorSquare);
 			ColorSquare.Draw(pWarList->m_vTypes[i].m_Color, IGraphics::CORNER_ALL, 4.0f);
+
+			{
+				static CButtonContainer s_aFrozenGroupButtons[16];
+				const bool Marked = i < 31 && (g_Config.m_EcWarlistFrozenTeeFlags & (1 << i));
+				if(DoButton_Menu(&s_aFrozenGroupButtons[i % 16], "F", Marked ? 1 : 0, &FrozenButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 3.0f, 0.0f, Marked ? ColorRGBA(0.35f, 0.65f, 1.0f, 0.45f) : ColorRGBA(0.0f, 0.0f, 0.0f, 0.3f)) && i < 31)
+				{
+					if(Marked)
+						g_Config.m_EcWarlistFrozenTeeFlags &= ~(1 << i);
+					else
+						g_Config.m_EcWarlistFrozenTeeFlags |= (1 << i);
+				}
+				Ui()->DoToolTip(&FrozenButton, &FrozenButton, "Показывать группу в Frozen HUD");
+			}
 
 			if(pWarList->m_vTypes[i].m_Removable)
 			{
@@ -734,5 +1025,29 @@ void CMenus::RenderDOClientWarList(CUIRect MainView)
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcWarListColorsNamePlates, "Цвета в нейм-плейтах", &g_Config.m_EcWarListColorsNamePlates, &Right, 20.0f);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcWarListColorsChat, "Цвета в чате", &g_Config.m_EcWarListColorsChat, &Right, 20.0f);
 		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcWarListShowReason, "Показывать причины", &g_Config.m_EcWarListShowReason, &Right, 20.0f);
+		{
+			CUIRect PrefixRow, PrefixLabel;
+			Right.HSplitTop(20.0f, &PrefixRow, &Right);
+			PrefixRow.VSplitLeft(70.0f, &PrefixLabel, &PrefixRow);
+			Ui()->DoLabel(&PrefixLabel, "Префикс:", 14.0f, TEXTALIGN_ML);
+			static CLineInput s_WarListPrefixInput(g_Config.m_EcWarListPrefix, sizeof(g_Config.m_EcWarListPrefix));
+			Ui()->DoEditBox(&s_WarListPrefixInput, &PrefixRow, 14.0f);
+		}
+			{
+				static int FrozenFlag = 0;
+				FrozenFlag = 0;
+				if(s_SelectedGroup >= 0 && s_SelectedGroup < 31 && (g_Config.m_EcWarlistFrozenTeeFlags & (1 << s_SelectedGroup)))
+					FrozenFlag = 1;
+				if(DoButton_CheckBoxAutoVMarginAndSet(&FrozenFlag, "Группа в замороженных (HUD)", &FrozenFlag, &Right, 20.0f) && s_SelectedGroup >= 0 && s_SelectedGroup < 31)
+				{
+					if(FrozenFlag)
+						g_Config.m_EcWarlistFrozenTeeFlags |= (1 << s_SelectedGroup);
+					else
+						g_Config.m_EcWarlistFrozenTeeFlags &= ~(1 << s_SelectedGroup);
+				}
+			}
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcWarListChatPrefix, "Префикс в чате", &g_Config.m_EcWarListChatPrefix, &Right, 20.0f);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcWarListPrefixesServerInfo, "Префикс в браузере", &g_Config.m_EcWarListPrefixesServerInfo, &Right, 20.0f);
+		DoButton_CheckBoxAutoVMarginAndSet(&g_Config.m_EcSpecMenuPrefixes, "Префикс в спектаторе", &g_Config.m_EcSpecMenuPrefixes, &Right, 20.0f);
 		}
 	}

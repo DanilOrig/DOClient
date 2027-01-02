@@ -6,7 +6,6 @@
 #include "kernel.h"
 
 #include <base/color.h>
-#include <base/hash.h>
 #include <base/str.h>
 
 #include <engine/map.h>

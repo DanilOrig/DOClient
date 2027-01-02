@@ -872,6 +872,7 @@ void CChat::OnMessage(int MsgType, void *pRawMsg)
 			AddLine(pMsg->m_ClientId, pMsg->m_Team, pMsg->m_pMessage);
 		*/
 
+		CheckAutoReply(pMsg->m_ClientId, pMsg->m_Team, pMsg->m_pMessage);
 		AddLine(pMsg->m_ClientId, pMsg->m_Team, pMsg->m_pMessage);
 
 		if(Client()->State() != IClient::STATE_DEMOPLAYBACK &&
@@ -912,6 +913,92 @@ bool CChat::LineShouldHighlight(const char *pLine, const char *pName)
 	}
 
 	return false;
+}
+
+bool CChat::LineHighlighted(int ClientId, const char *pLine)
+{
+	(void)ClientId;
+	if(GameClient()->m_aLocalIds[0] >= 0 && LineShouldHighlight(pLine, GameClient()->m_aClients[GameClient()->m_aLocalIds[0]].m_aName))
+		return true;
+	if(Client()->DummyConnected() && GameClient()->m_aLocalIds[1] >= 0 && LineShouldHighlight(pLine, GameClient()->m_aClients[GameClient()->m_aLocalIds[1]].m_aName))
+		return true;
+	return false;
+}
+
+void CChat::CheckAutoReply(int ClientId, int Team, const char *pLine)
+{
+	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
+		return;
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+		return;
+	if(!g_Config.m_EcTabbedOutMsg && !g_Config.m_EcReplyMuted)
+		return;
+
+	// m_aLocalIds[x] is -1 while that tee is spectating (e.g. swapped to
+	// the dummy, or finished and spectating); that must not disable
+	// auto reply. Each tee is only used when its id is valid.
+	const bool DummyValid = Client()->DummyConnected() && GameClient()->m_aLocalIds[1] >= 0;
+	const bool MainValid = GameClient()->m_aLocalIds[0] >= 0;
+	if(!MainValid && !DummyValid && Team != TEAM_WHISPER_RECV)
+		return;
+	if((MainValid && ClientId == GameClient()->m_aLocalIds[0]) || (DummyValid && ClientId == GameClient()->m_aLocalIds[1]))
+		return;
+
+	bool Highlighted = Team == TEAM_WHISPER_RECV;
+	if(!Highlighted && MainValid)
+		Highlighted = LineShouldHighlight(pLine, GameClient()->m_aClients[GameClient()->m_aLocalIds[0]].m_aName);
+	if(!Highlighted && DummyValid)
+		Highlighted = LineShouldHighlight(pLine, GameClient()->m_aClients[GameClient()->m_aLocalIds[1]].m_aName);
+	if(!Highlighted)
+		return;
+
+	char aName[MAX_NAME_LENGTH];
+	str_copy(aName, GameClient()->m_aClients[ClientId].m_aName, sizeof(aName));
+	if(aName[0] == '\0')
+		return;
+
+	const bool Muted = GameClient()->m_WarList.IsMuted(ClientId) || GameClient()->m_aClients[ClientId].m_ChatIgnore;
+	int Kind = 0;
+	if(Muted && g_Config.m_EcReplyMuted)
+		Kind = 1;
+	else if(g_Config.m_EcTabbedOutMsg && Kernel()->RequestInterface<IEngineGraphics>() && !Kernel()->RequestInterface<IEngineGraphics>()->WindowActive())
+		Kind = 2;
+	else
+		return;
+
+	// don't repeat the same kind of reply to the same player; the other
+	// branch (muted vs tabbed out) has a different text and may still fire
+	if(ClientId == m_LastAutoReplyId && Kind == m_LastAutoReplyKind && !str_comp(aName, m_aLastAutoReplyName))
+		return;
+
+	// Reply privately via /w when the server supports the whisper
+	// command; never leak a whisper conversation into the general chat.
+	bool ServerSupportsWhisper = false;
+	for(const auto &Command : m_vServerCommands)
+	{
+		if(!str_comp_nocase("w", Command.m_aName))
+		{
+			ServerSupportsWhisper = true;
+			break;
+		}
+	}
+	if(Team == TEAM_WHISPER_RECV && !ServerSupportsWhisper)
+		return;
+
+	char aReply[MAX_CHAT_LENGTH];
+	const char *pMsgText = Kind == 1 ? g_Config.m_EcAutoReplyMutedMsg : g_Config.m_EcAutoReplyMsg;
+	if(ServerSupportsWhisper)
+		str_format(aReply, sizeof(aReply), "/w %s %s", aName, pMsgText);
+	else
+		str_format(aReply, sizeof(aReply), "%s: %s", aName, pMsgText);
+
+	// auto replies are canned texts: never run them through outgoing chat translation
+	m_SendingTranslated = true;
+	SendChat(TEAM_FLOCK, aReply);
+	m_SendingTranslated = false;
+	m_LastAutoReplyId = ClientId;
+	m_LastAutoReplyKind = Kind;
+	str_copy(m_aLastAutoReplyName, aName, sizeof(m_aLastAutoReplyName));
 }
 
 static constexpr const char *SAVES_HEADER[] = {
@@ -1325,11 +1412,16 @@ void CChat::OnPrepareLines(float y)
 			}
 		}
 
+				char aWarPrefix[64] = "";
+		if(g_Config.m_EcWarListChatPrefix && Line.m_ClientId >= 0 && !Line.m_Whisper && !GameClient()->m_WarList.IsMuted(Line.m_ClientId) && GameClient()->m_WarList.m_aCache[Line.m_ClientId].m_Type >= 0 && g_Config.m_EcWarListPrefix[0] != '\0')
+			str_format(aWarPrefix, sizeof(aWarPrefix), "%s ", g_Config.m_EcWarListPrefix);
 		char aPrefix[MAX_CHAT_LENGTH] = "";
 		if(Line.m_ClientId >= 0 && Line.m_aName[0] != '\0')
 		{
 			if(Line.m_Friend && g_Config.m_ClMessageFriend)
 				str_append(aPrefix, "♥ ");
+				if(aWarPrefix[0] != '\0')
+					str_append(aPrefix, aWarPrefix);
 			str_append(aPrefix, aClientId);
 			str_append(aPrefix, Line.m_aName);
 			if(Line.m_TimesRepeated > 0)
@@ -1364,6 +1456,8 @@ void CChat::OnPrepareLines(float y)
 				if(Line.m_Friend && g_Config.m_ClMessageFriend)
 				{
 					TextRender()->TextEx(&MeasureCursor, "♥ ");
+					if(aWarPrefix[0] != '\0')
+						TextRender()->TextEx(&MeasureCursor, aWarPrefix);
 				}
 			}
 
@@ -1428,6 +1522,11 @@ void CChat::OnPrepareLines(float y)
 			{
 				TextRender()->TextColor(color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClMessageFriendColor)).WithAlpha(1.0f));
 				TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, "♥ ");
+				if(aWarPrefix[0] != '\0')
+				{
+					TextRender()->TextColor(GameClient()->m_WarList.ColorForClient(Line.m_ClientId));
+					TextRender()->CreateOrAppendTextContainer(Line.m_TextContainerIndex, &LineCursor, aWarPrefix);
+				}
 			}
 		}
 
@@ -2234,6 +2333,9 @@ void CChat::UpdateChatTranslation()
 
 void CChat::SendChat(int Team, const char *pLine)
 {
+	// DOClient: answering a swap request drops its panel right away
+	if(GameClient()->m_Snap.m_LocalClientId >= 0 && (str_startswith_nocase(pLine, "/swap") || str_startswith_nocase(pLine, "/cancelswap")))
+		GameClient()->SwapTimerRemoveAll(GameClient()->m_Snap.m_LocalClientId);
 	// client side war list commands: !war, !team, !mute, !unmute
 	if(GameClient()->m_WarList.HandleChatCommand(pLine))
 		return;

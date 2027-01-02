@@ -199,3 +199,4 @@ int CListBox::DoEnd()
 	}
 	return m_ListBoxNewSelected;
 }
+

@@ -241,6 +241,18 @@ void CControls::OnMessage(int Msg, void *pRawMsg)
 	}
 }
 
+static void SnapVector45(float &X, float &Y) // src_do
+{
+	const float Len = std::sqrt(X * X + Y * Y);
+	if(Len > 1.0f)
+	{
+		const float Step = pi / 4.0f;
+		const float Snapped = std::round(std::atan2(Y, X) / Step) * Step;
+		X = std::cos(Snapped) * Len;
+		Y = std::sin(Snapped) * Len;
+	}
+}
+
 int CControls::SnapInput(int *pData)
 {
 	// update player state
@@ -320,6 +332,28 @@ int CControls::SnapInput(int *pData)
 			m_aInputData[g_Config.m_ClDummy].m_Direction = -1;
 		if(!m_aInputDirectionLeft[g_Config.m_ClDummy] && m_aInputDirectionRight[g_Config.m_ClDummy])
 			m_aInputData[g_Config.m_ClDummy].m_Direction = 1;
+
+		// jump left / jump right binds (src_do)
+		if(GameClient()->m_DoBinds.JumpLeftActive())
+		{
+			m_aInputData[g_Config.m_ClDummy].m_Direction = -1;
+			m_aInputData[g_Config.m_ClDummy].m_Jump = 1;
+		}
+		else if(GameClient()->m_DoBinds.JumpRightActive())
+		{
+			m_aInputData[g_Config.m_ClDummy].m_Direction = 1;
+			m_aInputData[g_Config.m_ClDummy].m_Jump = 1;
+		}
+
+		// 45-degree aim lock (src_do)
+		if(g_Config.m_Ec45Degrees)
+		{
+			float tx = static_cast<float>(m_aInputData[g_Config.m_ClDummy].m_TargetX);
+			float ty = static_cast<float>(m_aInputData[g_Config.m_ClDummy].m_TargetY);
+			SnapVector45(tx, ty);
+			m_aInputData[g_Config.m_ClDummy].m_TargetX = static_cast<int>(std::round(tx));
+			m_aInputData[g_Config.m_ClDummy].m_TargetY = static_cast<int>(std::round(ty));
+		}
 
 		// dummy copy moves
 		if(g_Config.m_ClDummyCopyMoves)
@@ -436,7 +470,10 @@ void CControls::OnRender()
 		// make sure to compensate for smooth dyncam to ensure the cursor stays still in world space if zoomed
 		vec2 DyncamOffsetDelta = GameClient()->m_Camera.m_DyncamTargetCameraOffset - GameClient()->m_Camera.m_aDyncamCurrentCameraOffset[g_Config.m_ClDummy];
 		float Zoom = GameClient()->m_Camera.m_Zoom;
-		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->m_LocalCharacterPos + m_aMousePos[g_Config.m_ClDummy] - DyncamOffsetDelta + DyncamOffsetDelta / Zoom;
+		vec2 DisplayMousePos = m_aMousePos[g_Config.m_ClDummy]; // src_do
+		if(g_Config.m_Ec45Degrees)
+			SnapVector45(DisplayMousePos.x, DisplayMousePos.y);
+		m_aTargetPos[g_Config.m_ClDummy] = GameClient()->m_LocalCharacterPos + DisplayMousePos - DyncamOffsetDelta + DyncamOffsetDelta / Zoom;
 	}
 	else if(GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_UsePosition)
 	{
@@ -478,6 +515,8 @@ bool CControls::OnCursorMove(float x, float y, IInput::ECursorType CursorType)
 		{
 		case IInput::CURSOR_MOUSE:
 			Factor = g_Config.m_InpMousesens / 100.0f;
+			if(g_Config.m_EcSmallSens)
+				Factor *= std::clamp(g_Config.m_EcSmallSensFactor, 5, 100) / 100.0f;
 			break;
 		case IInput::CURSOR_JOYSTICK:
 			Factor = g_Config.m_InpControllerSens / 100.0f;
@@ -594,8 +633,12 @@ bool CControls::CheckNewInput()
 
 		if(SetMousePos)
 		{
-			TestInput.m_TargetX = (int)m_aMousePos[Dummy].x;
-			TestInput.m_TargetY = (int)m_aMousePos[Dummy].y;
+			float FastX = m_aMousePos[Dummy].x; // src_do
+			float FastY = m_aMousePos[Dummy].y;
+			if(g_Config.m_Ec45Degrees)
+				SnapVector45(FastX, FastY);
+			TestInput.m_TargetX = (int)std::round(FastX);
+			TestInput.m_TargetY = (int)std::round(FastY);
 			if(RefreshHookAim && (TestInput.m_TargetX != m_aFastInput[Dummy].m_TargetX || TestInput.m_TargetY != m_aFastInput[Dummy].m_TargetY))
 				NewInput[Dummy] = true;
 		}

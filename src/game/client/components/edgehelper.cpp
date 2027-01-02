@@ -1,8 +1,5 @@
 #include "edgehelper.h"
 
-#include <algorithm>
-#include <ranges>
-
 #include <engine/font_icons.h>
 #include <engine/graphics.h>
 #include <engine/shared/config.h>
@@ -98,14 +95,12 @@ void CEdgeHelper::RenderEdgeHelper()
 	float MWidth = MHeight * (Graphics()->ScreenAspect());
 
 	Base.h = MHeight / (g_Config.m_EcEdgeInfoJump && g_Config.m_EcEdgeInfoCords ? 6 : 12);
-	// DOClient: width follows the content instead of a fixed fraction of the screen
-	const float ArrowsWidth = 2.0f * SEdgeHelperProperties::ms_ArrowsSize + 16.0f;
-	const float JumpRowWidth = ArrowsWidth + TextRender()->TextWidth(12.0f, "888 | 888 | 888", -1, -1.0f);
-	Base.w = std::max(96.0f, std::min(MWidth - 20.0f, JumpRowWidth));
+	Base.w = MWidth / 5;
 	// DOClient: centred along the bottom edge, clear of the chat
 	Base.x = (MWidth - Base.w) * (g_Config.m_EcEdgeInfoPosX / 100.0f);
 	Base.y = MHeight - Base.h - 34.0f;
 
+	const CScreenRect PrevScreen = Graphics()->GetScreen();
 	Graphics()->MapScreenToSize(MWidth, MHeight);
 
 	Base.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.4f), IGraphics::CORNER_ALL, 5.0f);
@@ -120,9 +115,7 @@ void CEdgeHelper::RenderEdgeHelper()
 	if(g_Config.m_EcEdgeInfoJump)
 		RenderEdgeHelperJumpInfo(g_Config.m_EcEdgeInfoCords ? &JumpInfo : &Base);
 
-	// restore the hud mapping (300 units high) rather than the previous one, otherwise the
-	// elements drawn after us use a stale scale after an aspect ratio change
-	Graphics()->MapScreenToSize(300.0f * Graphics()->ScreenAspect(), 300.0f);
+	Graphics()->MapScreenToSize(PrevScreen.Width(), PrevScreen.Height());
 }
 
 float CEdgeHelper::GetPositionEdgeHelper(int ClientId, int Conn)

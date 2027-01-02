@@ -12,9 +12,104 @@
 
 #include <game/client/components/damageind.h>
 #include <game/client/components/flow.h>
+#include <game/client/components/items.h>
 #include <game/client/components/particles.h>
 #include <game/client/components/sounds.h>
 #include <game/client/gameclient.h>
+#include <game/client/prediction/gameworld.h>
+#include <game/client/projectile_data.h>
+#include <cmath>
+
+
+static int ClosestClientId(CGameClient *pGameClient, const vec2 &Pos, float MaxDist = 96.0f) // src_do
+{
+	int BestId = -1;
+	float BestDistSq = MaxDist * MaxDist;
+	for(int i = 0; i < MAX_CLIENTS; i++)
+	{
+		if(!pGameClient->m_Snap.m_aCharacters[i].m_Active)
+			continue;
+		const vec2 CharPos = pGameClient->m_aClients[i].m_RenderPos;
+		const float DistSq = (CharPos.x - Pos.x) * (CharPos.x - Pos.x) + (CharPos.y - Pos.y) * (CharPos.y - Pos.y);
+		if(DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			BestId = i;
+		}
+	}
+	return BestId;
+}
+
+
+// src_do: determine hammer attacker by weapon + AttackTick + reach + aim direction (never by proximity to victim)
+static int FindHammerAttacker(CGameClient *pGameClient, const vec2 &HitPos) // src_do
+{
+	const int CurTick = pGameClient->Client()->GameTick(g_Config.m_ClDummy);
+	int BestId = -1;
+	float BestScore = -1.0f;
+	for(int i = 0; i < MAX_CLIENTS; i++)
+	{
+		if(!pGameClient->m_Snap.m_aCharacters[i].m_Active)
+			continue;
+		const CNetObj_Character &Char = pGameClient->m_Snap.m_aCharacters[i].m_Cur;
+		if(Char.m_Weapon != WEAPON_HAMMER)
+			continue;
+		const int TickDiff = std::abs(CurTick - Char.m_AttackTick);
+		if(TickDiff > 4)
+			continue;
+		const vec2 CharPos = vec2(Char.m_X, Char.m_Y);
+		const vec2 ToHit = HitPos - CharPos;
+		const float Dist = length(ToHit);
+		if(Dist > 96.0f)
+			continue;
+		const float AimAngle = Char.m_Angle / 256.0f;
+		const vec2 AimDir = vec2(std::cos(AimAngle), std::sin(AimAngle));
+		const float Align = (Dist > 8.0f) ? dot(AimDir, ToHit / Dist) : 1.0f;
+		if(Dist > 16.0f && Align < 0.2f)
+			continue;
+		// Prefer exact AttackTick match and strongest aim alignment toward the hit point
+		const float Score = Align * 10.0f - static_cast<float>(TickDiff) * 2.0f;
+		if(Score > BestScore)
+		{
+			BestScore = Score;
+			BestId = i;
+		}
+	}
+	return BestId;
+}
+
+// src_do: determine explosion attacker from current/previous snapshot projectiles carrying m_Owner
+static int FindExplosionAttacker(CGameClient *pGameClient, const vec2 &Pos) // src_do
+{
+	int BestOwner = -1;
+	float BestDistSq = 96.0f * 96.0f;
+	for(int SnapType : {IClient::SNAP_CURRENT, IClient::SNAP_PREV})
+	{
+		const int NumItems = pGameClient->Client()->SnapNumItems(SnapType);
+		for(int i = 0; i < NumItems; i++)
+		{
+			IClient::CSnapItem Item = pGameClient->Client()->SnapGetItem(SnapType, i);
+			const void *pData = Item.m_pData;
+			if(!pData)
+				continue;
+			if(Item.m_Type != NETOBJTYPE_DDNETPROJECTILE && Item.m_Type != NETOBJTYPE_PROJECTILE)
+				continue;
+			CProjectileData ProjData = ExtractProjectileInfo(Item.m_Type, pData, &pGameClient->m_GameWorld, nullptr);
+			if(!ProjData.m_ExtraInfo || ProjData.m_Owner < 0 || ProjData.m_Owner >= MAX_CLIENTS)
+				continue;
+			const float DistSq = (ProjData.m_StartPos.x - Pos.x) * (ProjData.m_StartPos.x - Pos.x) +
+				(ProjData.m_StartPos.y - Pos.y) * (ProjData.m_StartPos.y - Pos.y);
+			if(DistSq < BestDistSq)
+			{
+				BestDistSq = DistSq;
+				BestOwner = ProjData.m_Owner;
+			}
+		}
+		if(BestOwner >= 0)
+			return BestOwner;
+	}
+	return -1;
+}
 
 CEffects::CEffects()
 {
@@ -40,6 +135,7 @@ void CEffects::AirJump(vec2 Pos, float Alpha, float Volume)
 	p.m_FlowAffected = 0.0f;
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
+	p.m_ClientId = FindHammerAttacker(GameClient(), Pos); // src_do
 	GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
 
 	p.m_Pos = Pos + vec2(6.0f, 16.0f);
@@ -160,6 +256,7 @@ void CEffects::SkidTrail(vec2 Pos, vec2 Vel, int Direction, float Alpha, float V
 		p.m_Gravity = random_float(-500.0f);
 		p.m_Color = ColorRGBA(0.75f, 0.75f, 0.75f, Alpha);
 		p.m_StartAlpha = Alpha;
+		p.m_ClientId = ClosestClientId(GameClient(), Pos, 64.0f); // src_do
 		GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
 	}
 	if(g_Config.m_SndGame)
@@ -209,6 +306,7 @@ void CEffects::PlayerSpawn(vec2 Pos, float Alpha, float Volume)
 		p.m_Friction = 0.7f;
 		p.m_Color = ColorRGBA(0xb5 / 255.0f, 0x50 / 255.0f, 0xcb / 255.0f, Alpha);
 		p.m_StartAlpha = Alpha;
+		p.m_ClientId = ClosestClientId(GameClient(), Pos, 96.0f); // src_do
 		GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
 	}
 	if(g_Config.m_SndGame)
@@ -267,6 +365,7 @@ void CEffects::PlayerDeath(vec2 Pos, int ClientId, float Alpha)
 		p.m_Friction = 0.8f;
 		p.m_Color = BloodColor.Multiply(random_float(0.75f, 1.0f)).WithAlpha(0.75f * Alpha);
 		p.m_StartAlpha = Alpha;
+		p.m_ClientId = ClientId; // src_do
 		GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
 	}
 }
@@ -325,8 +424,9 @@ void CEffects::Confetti(vec2 Pos, float Alpha)
 	}
 }
 
-void CEffects::Explosion(vec2 Pos, float Alpha)
+void CEffects::Explosion(vec2 Pos, float Alpha, int OwnerId) // src_do
 {
+	const int ResolvedOwner = (OwnerId >= 0) ? OwnerId : FindExplosionAttacker(GameClient(), Pos);
 	// add to flow
 	for(int y = -8; y <= 8; y++)
 		for(int x = -8; x <= 8; x++)
@@ -349,6 +449,7 @@ void CEffects::Explosion(vec2 Pos, float Alpha)
 	p.m_Rot = random_angle();
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
+	p.m_ClientId = ResolvedOwner; // src_do
 	GameClient()->m_Particles.Add(CParticles::GROUP_EXPLOSIONS, &p);
 
 	// Nudge position slightly to edge of closest tile so the
@@ -387,11 +488,12 @@ void CEffects::Explosion(vec2 Pos, float Alpha)
 		p.m_Friction = 0.4f;
 		p.m_Color = ColorRGBA(1.0f, 1.0f, 1.0f).Multiply(random_float(0.5f, 0.75f)).WithAlpha(Alpha);
 		p.m_StartAlpha = p.m_Color.a;
+		p.m_ClientId = ResolvedOwner; // src_do
 		GameClient()->m_Particles.Add(CParticles::GROUP_GENERAL, &p);
 	}
 }
 
-void CEffects::HammerHit(vec2 Pos, float Alpha, float Volume)
+void CEffects::HammerHit(vec2 Pos, float Alpha, float Volume, int OwnerId) // src_do
 {
 	if(g_Config.m_EcVisualRemoveHammerEffect)
 	{
@@ -411,6 +513,7 @@ void CEffects::HammerHit(vec2 Pos, float Alpha, float Volume)
 	p.m_Rot = random_angle();
 	p.m_Color.a = Alpha;
 	p.m_StartAlpha = Alpha;
+	p.m_ClientId = ClosestClientId(GameClient(), Pos, 64.0f); // src_do
 	GameClient()->m_Particles.Add(CParticles::GROUP_EXPLOSIONS, &p);
 	if(g_Config.m_SndGame)
 		GameClient()->m_Sounds.PlayAt(CSounds::CHN_WORLD, SOUND_HAMMER_HIT, Volume, Pos);

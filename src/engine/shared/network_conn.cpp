@@ -130,7 +130,23 @@ int CNetConnection::Flush()
 
 	// send of the packets
 	m_Construct.m_Ack = m_Ack;
-	CNetBase::SendPacket(m_Socket, &m_PeerAddr, &m_Construct, m_SecurityToken, m_Sixup);
+
+#if defined(CONF_FAKEPING)
+	if(m_FakePingMs > 0)
+	{
+		SDelayedPacket Delayed;
+		Delayed.m_Packet = m_Construct;
+		Delayed.m_Addr = m_PeerAddr;
+		Delayed.m_Token = m_SecurityToken;
+		Delayed.m_Sixup = m_Sixup;
+		Delayed.m_SendAt = time_get() + (int64_t)m_FakePingMs * time_freq() / 1000;
+		m_DelayedPackets.push_back(Delayed);
+	}
+	else
+#endif
+	{
+		CNetBase::SendPacket(m_Socket, &m_PeerAddr, &m_Construct, m_SecurityToken, m_Sixup);
+	}
 
 	// update send times
 	m_LastSendTime = time_get();
@@ -139,6 +155,20 @@ int CNetConnection::Flush()
 	mem_zero(&m_Construct, sizeof(m_Construct));
 	return NumChunks;
 }
+
+#if defined(CONF_FAKEPING)
+void CNetConnection::FlushDelayed()
+{
+	const int64_t Now = time_get();
+	while(!m_DelayedPackets.empty() && m_DelayedPackets.front().m_SendAt <= Now)
+	{
+		SDelayedPacket Delayed = m_DelayedPackets.front();
+		CNetBase::SendPacket(m_Socket, &Delayed.m_Addr, &Delayed.m_Packet, Delayed.m_Token, Delayed.m_Sixup);
+		m_DelayedPackets.pop_front();
+	}
+}
+#endif
+
 
 int CNetConnection::QueueChunkEx(int Flags, int DataSize, const void *pData, int Sequence)
 {

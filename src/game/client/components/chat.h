@@ -144,6 +144,9 @@ class CChat : public CComponent
 	CStaticRingBuffer<CHistoryEntry, 64 * 1024, CRingBufferBase::FLAG_RECYCLE> m_History;
 	int m_PendingChatCounter;
 	int64_t m_LastChatSend;
+	int m_LastAutoReplyId = -1;
+	int m_LastAutoReplyKind = 0; // 1 = muted reply, 2 = tabbed-out reply
+	char m_aLastAutoReplyName[MAX_NAME_LENGTH] = "";
 	int64_t m_aLastSoundPlayed[CHAT_NUM];
 	bool m_IsInputCensored;
 	char m_aCurrentInputText[MAX_CHAT_LENGTH];
@@ -222,6 +225,10 @@ class CChat : public CComponent
 	static void ConchainChatWidth(IConsole::IResult *pResult, void *pUserData, IConsole::FCommandCallback pfnCallback, void *pCallbackUserData);
 
 	bool LineShouldHighlight(const char *pLine, const char *pName);
+public:
+	bool LineHighlighted(int ClientId, const char *pLine);
+private:
+	void CheckAutoReply(int ClientId, int Team, const char *pLine);
 	void StoreSave(const char *pText);
 
 public:
